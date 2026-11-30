@@ -16,7 +16,7 @@
       <div>
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.6">v1.6.7</span>
+          <span class="version-label" aria-label="Version 1.6">v1.6.8</span>
         </div>
       </div>
       <div class="header-actions">
@@ -66,6 +66,22 @@
                 <span>Assessment name</span>
                 <input id="assignmentName" placeholder="e.g. AT2 Contextual Design Project" type="text" />
               </label>
+            </div>
+            <div class="class-period-row">
+              <label><span>Term / semester</span><select id="classPeriod">
+                <option value="">Not specified</option>
+                <option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Term 3">Term 3</option>
+                <option value="Semester 1">Semester 1</option><option value="Semester 2">Semester 2</option>
+                <option value="Summer term">Summer term</option>
+              </select></label>
+              <div class="class-year-field">
+                <label for="classYear"><span>Year</span></label>
+                <input id="classYear" type="number" min="2000" max="2200" step="1" readonly title="Automatically generated; enable Edit year to change" />
+                <label class="class-year-edit-toggle" for="editClassYear">
+                  <input id="editClassYear" type="checkbox" />
+                  <span>Edit year</span>
+                </label>
+              </div>
             </div>
             <div class="assignment-toolbar">
               <label class="grow">
@@ -118,14 +134,12 @@
         <section class="panel print-remove">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">Roster</p>
-              <h2>Marking list</h2>
+              <h2 id="rosterClassName">Class not named</h2>
             </div>
-
-          <div class="roster-mode-switch print-remove" role="group" aria-label="Roster result view">
-            <button type="button" id="rosterAssessmentView" class="is-current" aria-pressed="true">Assessment</button>
-            <button type="button" id="rosterOverallView" aria-pressed="false">Overall</button>
-          </div>
+            <div class="roster-mode-switch print-remove" role="group" aria-label="Roster result view">
+              <button type="button" id="rosterAssessmentView" class="is-current" aria-pressed="true">Assessment</button>
+              <button type="button" id="rosterOverallView" aria-pressed="false">Overall</button>
+            </div>
           </div>
           <div class="student-entry-grid">
             <label>
@@ -173,14 +187,11 @@
       </aside>
       <div class="workspace-column">
         <div class="workspace-intro print-remove">
-          <div>
-            <p class="eyebrow">02 / Marking workspace</p>
-            <h2 id="workspaceAssessment">Assessment 1</h2>
-            <p class="section-note" id="workspaceClass"></p>
-          </div>
+          <p class="column-label">02 / Marking workspace</p>
           <span class="autosave-label" id="saveStatus">Saved locally in this browser</span>
         </div>
         <section class="panel marking-panel">
+          <div class="workspace-assessment-heading"><h2 id="workspaceAssessment">Assessment 1</h2></div>
           <div class="mark-navigation print-remove">
             <div class="nav-group">
               <span class="nav-label">Assessment</span
@@ -309,10 +320,7 @@
           </div>
         </section>
         <details class="panel analytics-panel print-remove" id="analyticsDetails">
-          <summary class="analytics-toggle">
-            <span class="analytics-toggle-copy"><span class="eyebrow">03 / Cohort overview</span><strong>Assessment analytics</strong></span
-            ><span class="analytics-toggle-indicator" aria-hidden="true"></span>
-          </summary>
+          <summary class="analytics-toggle">Assessment analytics</summary>
           <div class="analytics-body">
             <div class="section-heading">
               <div class="chart-controls">

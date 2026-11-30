@@ -968,7 +968,7 @@ h2 {
   padding: 13px 18px;
 }
 .setup-region .config-body {
-  grid-template-columns: minmax(270px, 1fr) minmax(330px, 1.2fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
   gap: 12px;
   padding: 12px;
   align-items: start;
@@ -3429,7 +3429,7 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     display: inline-flex;
     align-items: center;
     gap: 0;
-    margin: 0;
+    margin: 0 0 12px;
     border: 1px solid var(--line, #d8d8d8);
   }
   .roster-mode-switch button {
@@ -3465,16 +3465,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     color: #646464;
     overflow-wrap: anywhere;
   }
-  /* Roster header alignment */
-  .roster-column > .panel > .section-heading {
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .roster-column .roster-mode-switch {
-    margin-left: auto;
-    flex-shrink: 0;
-  }
   .analytics-chart .student-chart-point {
     fill: #fff;
     stroke: #222;
@@ -3489,5 +3479,162 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     stroke: #fff;
     stroke-width: 2.5;
     outline: none;
+  }
+}
+
+/* Workspace hierarchy and shared collapsible-panel presentation. */
+@media screen {
+  .roster-column > .column-label {
+    display: block;
+  }
+  .roster-column .section-heading {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .roster-column .section-heading > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .roster-column #rosterClassName {
+    overflow-wrap: anywhere;
+  }
+  .roster-column .roster-mode-switch {
+    margin: 0 0 0 auto;
+    flex-shrink: 0;
+  }
+  .workspace-column .workspace-intro {
+    align-items: center;
+    padding: 0 2px;
+  }
+  .workspace-column .workspace-intro .column-label {
+    margin: 0;
+    padding: 0;
+  }
+  .workspace-column .workspace-assessment-heading {
+    padding: 0 0 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .workspace-column .workspace-assessment-heading h2 {
+    font-size: var(--ui-heading, 1.15rem);
+    font-weight: 600;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .workspace-column .analytics-panel {
+    padding: 0 !important;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    background: #fff;
+  }
+  .workspace-column .analytics-panel > summary,
+  .setup-region .configuration-drawer > summary {
+    display: list-item;
+    list-style: none;
+    position: relative;
+    cursor: pointer;
+    padding: 13px 40px 13px 18px;
+    font-size: 0.95rem;
+    font-weight: 650;
+    line-height: 1.35;
+    background: #fff;
+    border: 0;
+  }
+  .workspace-column .analytics-panel > summary::-webkit-details-marker,
+  .setup-region .configuration-drawer > summary::-webkit-details-marker {
+    display: none;
+  }
+  .workspace-column .analytics-panel > summary::after,
+  .setup-region .configuration-drawer > summary::after {
+    content: "";
+    position: absolute;
+    right: 20px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: translateY(-65%) rotate(45deg);
+  }
+  .workspace-column .analytics-panel[open] > summary::after,
+  .setup-region .configuration-drawer[open] > summary::after {
+    transform: translateY(-25%) rotate(225deg);
+  }
+  .workspace-column .analytics-panel > summary:hover,
+  .setup-region .configuration-drawer > summary:hover {
+    background: var(--hover, #f5f5f5);
+  }
+  .workspace-column .analytics-panel[open] > summary,
+  .setup-region .configuration-drawer[open] > summary {
+    border-bottom: 1px solid var(--line);
+  }
+  .workspace-column .analytics-body {
+    padding: 12px var(--ui-panel-padding, 16px) var(--ui-panel-padding, 16px);
+  }
+  .class-period-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .class-period-row label:first-child {
+    flex: 1 1 185px;
+    min-width: 0;
+  }
+  .class-period-row label:last-child {
+    flex: 0 1 100px;
+    min-width: 85px;
+  }
+  .class-period-row input,
+  .class-period-row select {
+    width: 100%;
+  }
+  .class-period-row input[readonly] {
+    background: #f4f4f4;
+    color: var(--ink, #111);
+  }
+}
+
+
+/* Class year: optional edit control, using the existing interface scale. */
+@media screen {
+  .class-period-row .class-year-field {
+    flex: 0 1 130px;
+    min-width: 115px;
+  }
+  .class-year-field > label:first-child > span {
+    display: block;
+    margin-bottom: 6px;
+  }
+  .class-year-field > input[type="number"] {
+    width: 100%;
+  }
+  .class-year-edit-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+    cursor: pointer;
+    font-size: var(--ui-text-small);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .class-year-edit-toggle input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--ink);
+  }
+  .class-year-edit-toggle span {
+    display: inline;
+    margin: 0;
+    font-size: inherit;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: inherit;
   }
 }

@@ -33,6 +33,8 @@ function defaultState() {
   const assignment = createAssignment();
   return {
     className: "",
+    classPeriod: "",
+    classYear: new Date().getFullYear(),
     students: [],
     selectedStudentId: null,
     assignments: [assignment],
@@ -52,7 +54,10 @@ function loadState() {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
     if (!parsed.assignments?.length) return defaultState();
-    return migrateState(parsed);
+    const migrated = migrateState(parsed);
+    if (!Number.isInteger(migrated.classYear)) migrated.classYear = new Date().getFullYear();
+    if (typeof migrated.classPeriod !== "string") migrated.classPeriod = "";
+    return migrated;
   } catch {
     return defaultState();
   }
@@ -255,7 +260,11 @@ function render() {
   const assignment = currentAssignment();
 
   els.className.value = state.className || "";
+  document.querySelector("#classPeriod").value = state.classPeriod || "";
+  document.querySelector("#classYear").value = state.classYear || new Date().getFullYear();
+  document.querySelector("#classYear").readOnly = !document.querySelector("#editClassYear").checked;
   els.assignmentName.value = assignment.name || "";
+  updateWorkspaceHeading();
   document.querySelector("#assessmentType").value = assignment.type === "group" ? "group" : "individual";
   document.getElementById("lateDeadlineDisplay").textContent =
     assignment.deadline && validLocalDateTime(assignment.deadline)
@@ -619,7 +628,34 @@ function escapeHtml(value) {
 els.className.addEventListener("input", () => {
   state.className = els.className.value;
   saveState();
+  updateWorkspaceHeading();
   if (currentStudent()) els.printClass.textContent = state.className || "—";
+});
+document.querySelector("#classPeriod").addEventListener("change", (event) => {
+  state.classPeriod = event.target.value;
+  saveState();
+});
+
+// The checkbox only unlocks the year; it never resets an already chosen year.
+// A new session starts with the current calendar year, but saved years remain fixed.
+const classYearField = document.querySelector("#classYear");
+const editClassYearCheckbox = document.querySelector("#editClassYear");
+editClassYearCheckbox.addEventListener("change", () => {
+  classYearField.readOnly = !editClassYearCheckbox.checked;
+  classYearField.title = editClassYearCheckbox.checked
+    ? "Enter the class year (2000–2200)"
+    : "Enable Edit year to change";
+  if (editClassYearCheckbox.checked) classYearField.focus();
+});
+classYearField.addEventListener("change", () => {
+  if (classYearField.readOnly) return;
+  const value = Number(classYearField.value);
+  if (Number.isInteger(value) && value >= 2000 && value <= 2200) {
+    state.classYear = value;
+    saveState();
+  } else {
+    classYearField.value = String(state.classYear);
+  }
 });
 
 els.assignmentName.addEventListener("input", () => {
@@ -706,6 +742,8 @@ els.resetBtn.addEventListener("click", () => {
   if (!confirm("Start fresh? This will clear all locally saved classes, assessments, students and marks in this browser.")) return;
   localStorage.removeItem(STORAGE_KEY);
   state = defaultState();
+  editClassYearCheckbox.checked = false;
+  classYearField.readOnly = true;
   // Reset transient inputs and filters, not just the persisted data model.
   els.studentName.value = "";
   els.studentId.value = "";
@@ -737,7 +775,7 @@ render = function () {
 };
 function updateWorkspaceHeading() {
   document.querySelector("#workspaceAssessment").textContent = currentAssignment().name || "Untitled assessment";
-  document.querySelector("#workspaceClass").textContent = state.className || "Class not named";
+  document.querySelector("#rosterClassName").textContent = state.className || "Class not named";
 }
 function completedStudents() {
   const assignment = currentAssignment();
@@ -905,6 +943,10 @@ function validateImportedState(data) {
   )
     throw new Error("Invalid class or assessments.");
   const upgraded = structuredClone(payload);
+  if (upgraded.classPeriod !== undefined && (typeof upgraded.classPeriod !== "string" || !["", "Term 1", "Term 2", "Term 3", "Semester 1", "Semester 2", "Summer term"].includes(upgraded.classPeriod))) throw new Error("Invalid class term or semester.");
+  if (upgraded.classYear !== undefined && (!Number.isInteger(upgraded.classYear) || upgraded.classYear < 2000 || upgraded.classYear > 2200)) throw new Error("Invalid class year.");
+  if (upgraded.classYear === undefined) upgraded.classYear = new Date().getFullYear();
+  if (upgraded.classPeriod === undefined) upgraded.classPeriod = "";
   if (!Array.isArray(upgraded.students)) migrateState(upgraded);
   if (!Array.isArray(upgraded.students) || upgraded.students.length > 10000) throw new Error("Invalid class roster.");
   const ids = new Set();
@@ -1414,7 +1456,7 @@ function renderCohortPrint() {
   const assessments = state.assignments;
   const assessment = assessments.find((a) => a.id === scope) || currentAssignment();
   const el = document.getElementById("cohortPrint");
-  const heading = `<h1>${all ? "Class marking summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")} · ${state.students.length} students · Printed ${new Date().toLocaleString("en-AU")}</p>${PRINT_ADVISORY}`;
+  const heading = `<h1>${all ? "Class marking summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")}${state.classPeriod ? ` · ${escapeHtml(state.classPeriod)}` : ""} · ${escapeHtml(String(state.classYear || new Date().getFullYear()))} · ${state.students.length} students · Printed ${new Date().toLocaleString("en-AU")}</p>${PRINT_ADVISORY}`;
   const individualGlyph = '<sup class="print-individual-symbol" title="Individual mark within group">†</sup>';
   const studentCells = (st, printedAssessment = null) => {
     const memberships = printedAssessment ? [printedAssessment] : assessments.filter((a) => a.type === "group" && studentGroup(st, a));
