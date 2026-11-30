@@ -16,7 +16,7 @@
       <div>
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.6">v1.6.5</span>
+          <span class="version-label" aria-label="Version 1.6">v1.6.7</span>
         </div>
       </div>
       <div class="header-actions">
@@ -121,6 +121,11 @@
               <p class="eyebrow">Roster</p>
               <h2>Marking list</h2>
             </div>
+
+          <div class="roster-mode-switch print-remove" role="group" aria-label="Roster result view">
+            <button type="button" id="rosterAssessmentView" class="is-current" aria-pressed="true">Assessment</button>
+            <button type="button" id="rosterOverallView" aria-pressed="false">Overall</button>
+          </div>
           </div>
           <div class="student-entry-grid">
             <label>
@@ -320,7 +325,7 @@
             </div>
             <div class="stats-grid" id="statsGrid"></div>
             <p class="section-note" id="analyticsNote"></p>
-            <div aria-label="Distribution of students' final marks" class="analytics-chart" id="analyticsChart" role="img"></div>
+            <div aria-label="Distribution of students' final marks" class="analytics-chart" id="analyticsChart" role="group"></div>
             <div class="grade-counts" id="gradeCounts"></div>
           </div>
         </details>

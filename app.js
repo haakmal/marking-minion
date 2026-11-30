@@ -335,8 +335,21 @@ function renderWeightStatus() {
   els.criteriaWarning.hidden = total === 100;
 }
 
+// View preference is UI-only; it does not affect session exports or marking data.
+let rosterMode = "assessment";
+function rosterAssessmentBreakdown(student) {
+  return state.assignments.map((assessment, index) => {
+    const label = `AT${index + 1}`;
+    const result = isComplete(student, assessment) ? formatMark(calculateStudent(student, assessment)) : "—";
+    return `${label} ${result}`;
+  }).join(" · ");
+}
 function renderStudents() {
   const assignment = currentAssignment();
+  document.querySelector("#rosterAssessmentView").classList.toggle("is-current", rosterMode === "assessment");
+  document.querySelector("#rosterOverallView").classList.toggle("is-current", rosterMode === "overall");
+  document.querySelector("#rosterAssessmentView").setAttribute("aria-pressed", String(rosterMode === "assessment"));
+  document.querySelector("#rosterOverallView").setAttribute("aria-pressed", String(rosterMode === "overall"));
   els.studentTableBody.innerHTML = "";
 
   if (!state.students.length) {
@@ -349,12 +362,20 @@ function renderStudents() {
   state.students.forEach((student) => {
     if (query && !studentMatchesQuery(student, query)) return;
     visibleStudents++;
-    const completed = isComplete(student, assignment);
-    const mark = completed ? calculateStudent(student, assignment) : null;
+    const overall = rosterMode === "overall" ? overallStudent(student) : null;
+    const completed = overall ? overall.ready : isComplete(student, assignment);
+    const mark = completed ? (overall ? overall.mark : calculateStudent(student, assignment)) : null;
+    const overridden = rosterMode === "overall"
+      ? state.assignments.some((a) => hasOverride(student, a))
+      : hasOverride(student, assignment);
+    const breakdown = rosterMode === "overall" ? rosterAssessmentBreakdown(student) : "";
     const row = document.createElement("tr");
     const grade = mark === null ? null : gradeForMark(mark);
     const timing = latenessText(student, assignment);
-    const individualBadge = individuallyMarked(student, assignment)
+    const isIndividual = rosterMode === "overall"
+      ? state.assignments.some((a) => individuallyMarked(student, a))
+      : individuallyMarked(student, assignment);
+    const individualBadge = isIndividual
       ? '<sup class="roster-individual" title="Individually marked within group" aria-label="Individually marked within group">†</sup>'
       : "";
     const noteBadge = (assignment.notes?.[student.id] || "").trim()
@@ -368,10 +389,10 @@ function renderStudents() {
       row.setAttribute("aria-selected", "true");
     }
     row.innerHTML = `
-      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${noteBadge}${lateBadge}</span></td>
+      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${noteBadge}${lateBadge}</span>${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
       <td>${escapeHtml(student.studentId || "—")}</td>
-      <td class="numeric">${mark === null ? "—" : annotatedMark(mark, hasOverride(student, assignment))}${individuallyMarked(student, assignment) ? '<sup class="roster-individual" title="Individual group mark">†</sup>' : ""}</td>
-      <td>${grade === null ? "—" : `<span class="roster-grade grade-${grade.toLowerCase()}">${grade}${hasOverride(student, assignment) ? "*" : ""}</span>`}</td>
+      <td class="numeric">${mark === null ? "—" : annotatedMark(mark, overridden)}${isIndividual ? '<sup class="roster-individual" title="Individual group mark">†</sup>' : ""}</td>
+      <td>${grade === null ? "—" : `<span class="roster-grade grade-${grade.toLowerCase()}">${grade}${overridden ? "*" : ""}</span>`}</td>
       <td><div class="row-actions"><button type="button" class="remove-student danger" aria-label="Remove student" title="Remove student">×</button></div></td>
     `;
 
@@ -462,6 +483,14 @@ function studentMatchesQuery(student, rawQuery) {
     );
 }
 document.querySelector("#rosterSearch").addEventListener("input", () => renderStudents());
+for (const [id, mode] of [["rosterAssessmentView", "assessment"], ["rosterOverallView", "overall"]]) {
+  document.getElementById(id).addEventListener("click", () => {
+    if (rosterMode === mode) return;
+    rosterMode = mode;
+    renderStudents();
+  });
+}
+
 
 function renderMarking() {
   const assignment = currentAssignment();
@@ -788,19 +817,34 @@ function renderAnalytics() {
     .join("");
   let curve = "";
   if (analyticsView === "curve" && sd > 0) {
-    for (const [start, end] of [[0, 100]]) {
-      const points = Array.from({ length: (end - start) * 2 + 1 }, (_, i) => {
-        const x = start + i / 2;
-        return `${L + (x / 100) * chartW},${y(normal(x))}`;
-      }).join(" ");
-      curve += `<polyline points="${points}" fill="none" stroke="#242424" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-    }
+    const points = Array.from({ length: 201 }, (_, i) => {
+      const x = i / 2;
+      return `${L + (x / 100) * chartW},${y(normal(x))}`;
+    }).join(" ");
+    curve = `<polyline points="${points}" fill="none" stroke="#242424" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   const labels = Array.from(
     { length: 11 },
     (_, i) => `<text x="${L + (i * chartW) / 10}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#666">${i * 10}</text>`,
   ).join("");
-  analyticsChart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-label="Marks distribution chart">${lines}${bars}${curve}${labels}<line x1="${L}" x2="${W - R}" y1="${T + chartH}" y2="${T + chartH}" stroke="#111"/></svg>`;
+  // In assessment scope, show actual student marks as selectable dots. Overall
+  // scope intentionally omits markers: an aggregate result spans assessments.
+  const positions = new Map();
+  const markers = isOverall ? "" : candidates.map((student) => {
+    const mark = calculateStudent(student, a);
+    const rounded = Math.round(mark);
+    const seen = positions.get(rounded) || 0;
+    positions.set(rounded, seen + 1);
+    const x = L + (mark / 100) * chartW;
+    const bin = Math.min(9, Math.floor(mark / 10));
+    const plotY = analyticsView === "curve" && sd > 0 ? y(normal(mark)) : y(bins[bin]);
+    const cy = Math.max(T + 8, Math.min(T + chartH - 8, plotY - 9 - (seen % 3) * 9));
+    const selected = student.id === state.selectedStudentId;
+    const accessibleName = escapeHtml(`${student.name || student.studentId || "Student"}, ${formatMark(mark)} marks. Open student.`);
+    return `<circle class="student-chart-point${selected ? " is-selected" : ""}" cx="${x.toFixed(2)}" cy="${cy.toFixed(2)}" r="${selected ? 6 : 4.5}" data-student-id="${escapeHtml(student.id)}" role="button" tabindex="0" aria-label="${accessibleName}"><title>${accessibleName}</title></circle>`;
+  }).join("");
+  analyticsChart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-label="Marks distribution chart">${lines}${bars}${curve}${labels}<line x1="${L}" x2="${W - R}" y1="${T + chartH}" y2="${T + chartH}" stroke="#111"/>${markers}</svg>`;
+  if (!isOverall) analyticsNote.textContent += " Select a student dot to open their assessment.";
 }
 distributionBtn.addEventListener("click", () => {
   analyticsView = "distribution";
@@ -811,6 +855,23 @@ curveBtn.addEventListener("click", () => {
   renderAnalytics();
 });
 document.querySelector("#analyticsScope").addEventListener("change", renderAnalytics);
+function selectChartStudent(target) {
+  const id = target?.closest?.(".student-chart-point")?.dataset.studentId;
+  if (!id || analyticsScope() === "overall" || !state.students.some((student) => student.id === id)) return;
+  state.selectedStudentId = id;
+  saveState();
+  renderStudents();
+  renderMarking();
+}
+analyticsChart.addEventListener("click", (event) => selectChartStudent(event.target));
+analyticsChart.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    if (!event.target.closest?.(".student-chart-point")) return;
+    event.preventDefault();
+    selectChartStudent(event.target);
+  }
+});
+
 // Keep statistics in sync with all existing marking and roster operations.
 const baseRenderStudents = renderStudents;
 renderStudents = function () {
@@ -827,7 +888,6 @@ renderMarking = function () {
   baseRenderMarking();
   updateWorkspaceHeading();
 };
-render();
 // Expose setup on first use; keep it folded for established marking sessions.
 const configurationDrawer = document.querySelector(".configuration-drawer");
 if (!state.className || !currentAssignment().name || totalWeight() !== 100) configurationDrawer.open = true;
