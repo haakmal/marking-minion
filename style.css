@@ -3027,6 +3027,25 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   margin-left: 2px;
   color: inherit;
 }
+
+/* Saved note: subtle visual indicator */
+.student-note-trigger.has-note {
+  background: #e7f0fb;
+  border-color: #adc6e7;
+  color: var(--ink);
+}
+
+/* Saved note: hover */
+.student-note-trigger.has-note:hover {
+  background: #d8e6f8;
+  border-color: #adc6e7;
+}
+
+/* Open note: retain a distinct active state */
+.student-note-trigger.has-note.is-open {
+  background: #d8e6f8;
+  border-color: #8faed8;
+}
 @media (max-width: 600px) {
   .group-add-controls {
     flex: 1 1 100%;

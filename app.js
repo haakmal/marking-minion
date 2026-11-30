@@ -1620,6 +1620,7 @@ function renderStudentNote(student, assessment) {
   }
   const note = assessment.notes?.[student.id] || "";
   const exists = !!note.trim();
+  toggle.classList.toggle("has-note", exists);
   if (noteViewMode === "read" && !exists) noteViewMode = "edit";
   const open = noteViewMode !== "closed";
   panel.hidden = !open;
