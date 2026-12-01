@@ -144,7 +144,6 @@ h2 {
 .app-shell {
   width: min(var(--max), calc(100% - 32px));
   margin: 24px auto 60px;
-  display: grid;
   gap: 16px;
 }
 
@@ -243,9 +242,6 @@ h2 {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.student-table tbody tr {
-  cursor: pointer;
-}
 .student-table tbody tr:hover,
 .student-table tbody tr.active {
   background: var(--hover);
@@ -267,7 +263,6 @@ h2 {
 
 .overall-result {
   text-align: right;
-  min-width: 120px;
 }
 .overall-mark {
   display: block;
@@ -354,7 +349,6 @@ h2 {
   gap: 5px;
   text-align: center;
   cursor: pointer;
-  background: #fff;
 }
 .band-option > span:hover {
   background: var(--hover);
@@ -453,16 +447,10 @@ h2 {
     margin: 16mm;
   }
   body {
-    background: #fff;
     font-size: 10pt;
   }
   .print-remove {
     display: none !important;
-  }
-  .app-shell {
-    width: 100%;
-    margin: 0;
-    display: block;
   }
   .panel {
     border: 0;
@@ -482,9 +470,6 @@ h2 {
   .marking-item {
     break-inside: avoid;
   }
-  .band-options {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
   .band-option > span {
     min-height: 54px;
   }
@@ -494,8 +479,6 @@ h2 {
   .band-option input:checked + span {
     background: #000 !important;
     color: #fff !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
   .calculation-note {
     margin-top: 12px;
@@ -515,8 +498,6 @@ h2 {
 }
 .app-shell {
   grid-template-columns: minmax(300px, 345px) minmax(0, 1fr);
-  align-items: start;
-  gap: 18px;
 }
 .setup-column,
 .workspace-column {
@@ -621,7 +602,6 @@ h2 {
   z-index: 1;
 }
 .band-option:focus-within {
-  outline: 2px solid #111;
   outline-offset: -2px;
   z-index: 1;
 }
@@ -630,18 +610,9 @@ h2 {
 }
 .analytics-panel .chart-controls {
   display: flex;
-  gap: 0;
-}
-.chart-controls button {
-  min-height: 34px;
-  padding: 0 12px;
-}
-.chart-controls button + button {
-  border-left: 0;
-}
-.chart-controls .is-current {
-  color: #fff;
-  background: #111;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .stats-grid {
   display: grid;
@@ -721,9 +692,6 @@ h2 {
   }
 }
 @media (max-width: 740px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-  }
   .setup-column {
     display: block;
   }
@@ -791,30 +759,18 @@ h2 {
   }
 }
 @media print {
-  .app-shell {
-    display: block;
-  }
-  .workspace-column {
-    display: block;
-  }
   .workspace-intro,
   .analytics-panel,
   .student-table-wrap {
     display: none !important;
-  }
-  .workspace-column .marking-panel {
-    border: 0;
-    padding: 0;
   }
 }
 
 /* Roster-first layout: persistent student navigation on the left. */
 .app-shell {
   grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
-  align-items: start;
 }
 .roster-column {
-  min-width: 0;
   display: grid;
   gap: 14px;
 }
@@ -1040,9 +996,6 @@ h2 {
   padding: 0 11px;
 }
 @media (max-width: 1320px) {
-  .setup-region .config-body {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .setup-region .config-body .reference-panel {
     grid-column: 1/-1;
   }
@@ -1098,9 +1051,6 @@ h2 {
   .roster-column .student-table-wrap {
     min-height: 0;
     max-height: 340px;
-  }
-  .setup-region .config-body {
-    grid-template-columns: 1fr;
   }
   .setup-region .config-body .reference-panel {
     grid-column: auto;
@@ -1211,7 +1161,6 @@ h2 {
   min-height: 42px;
   padding: 5px 3px;
   gap: 1px;
-  background: #fff;
   border-top: 2px solid transparent;
 }
 .band-option .band-code {
@@ -1256,12 +1205,10 @@ h2 {
 }
 .band-option input:checked + span {
   color: var(--band-color);
-  background: var(--band-bg);
   box-shadow: inset 0 0 0 2px var(--band-color);
   border-top-color: var(--band-color);
 }
 .band-option:focus-within {
-  outline: 2px solid #111;
   outline-offset: -2px;
 }
 .grade-count {
@@ -1291,7 +1238,6 @@ h2 {
 .grade-counts .grade-count {
   border-color: var(--band-color);
   color: var(--band-color);
-  background: var(--band-bg);
 }
 .workspace-column .analytics-panel {
   padding: 16px 18px;
@@ -1346,28 +1292,6 @@ h2 {
 }
 
 /* v6 — editorial single-line rubric; neutral text, pastel-only surfaces */
-.layout-switch {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
-  margin: 0 0 10px;
-}
-.layout-switch span {
-  font-size: 0.73rem;
-  color: #555;
-  margin-right: 6px;
-}
-.layout-switch button {
-  min-height: 27px;
-  padding: 2px 10px;
-  font-size: 0.74rem;
-  border-color: #bbb;
-}
-.layout-switch button.is-current {
-  background: #e9e9e9;
-  border-color: #111;
-}
 .print-record-meta {
   display: none;
 }
@@ -1488,7 +1412,6 @@ h2 {
   color: #555;
 }
 .marking-criteria.layout-rows .band-option > span {
-  min-height: 47px;
   padding: 3px 1px;
   gap: 0;
 }
@@ -1497,13 +1420,6 @@ h2 {
 }
 .marking-criteria.layout-rows .band-midpoint {
   font-size: 0.61rem;
-}
-.marking-criteria.layout-grid .marking-item-head {
-  border-bottom: 1px solid var(--line);
-  border-right: 0;
-}
-.marking-criteria.layout-grid .band-option > span {
-  min-height: 43px;
 }
 .cohort-print {
   display: none;
@@ -1562,7 +1478,6 @@ h2 {
     padding: 5px 6px;
     vertical-align: top;
     text-align: left;
-    overflow-wrap: anywhere;
   }
   .print-register-table thead {
     display: table-header-group;
@@ -1580,9 +1495,6 @@ h2 {
     margin-top: 3px;
     white-space: nowrap;
   }
-  .print-register-table tbody tr {
-    break-inside: avoid;
-  }
   .print-register-table td {
     font-size: 8pt;
   }
@@ -1598,7 +1510,6 @@ h2 {
 /* v7: shared class roster / multi-assessment context */
 .assessment-weight-row {
   display: flex;
-  align-items: end;
   justify-content: space-between;
   gap: 14px;
   margin-top: 12px;
@@ -1959,15 +1870,11 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   align-items: flex-end;
 }
 .result-mark-line {
-  display: flex;
-  justify-content: flex-end;
   align-items: center;
   min-height: 2.6rem;
 }
 .result-grade-line {
-  display: flex;
   align-items: flex-start;
-  justify-content: flex-end;
   gap: 7px;
   margin-top: 5px;
 }
@@ -1976,7 +1883,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 }
 .override-controls {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
 }
 .override-controls[hidden],
@@ -1991,10 +1897,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   background: #f5f5f5;
   color: #111;
   border: 1px solid #c8c8c8;
-  border-radius: 2px;
-  width: 25px;
-  height: 25px;
-  padding: 0;
   cursor: pointer;
   font-size: 16px;
   line-height: 1;
@@ -2067,8 +1969,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   text-align: right;
 }
 .result-mark-line {
-  display: flex;
-  justify-content: flex-end;
   align-items: center;
   flex-wrap: nowrap;
   gap: 6px;
@@ -2086,15 +1986,9 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 .override-controls {
   display: inline-flex;
   flex: 0 0 auto;
-  flex-direction: column;
-  align-items: center;
   gap: 4px;
-  align-self: flex-start;
 }
 .override-icon {
-  width: 25px;
-  height: 25px;
-  min-height: 25px;
   padding: 0;
   border-radius: 2px;
 }
@@ -2762,11 +2656,7 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     word-break: normal;
   }
   .print-register-table .print-name-text {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
     line-clamp: 2;
-    overflow: hidden;
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -2776,13 +2666,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
   .print-register-table .print-grade-main {
     display: block;
-    white-space: nowrap;
-  }
-  .print-register-table .print-late {
-    display: block;
-    margin-top: 2px;
-    white-space: nowrap;
-    font-size: 7pt;
   }
 }
 
@@ -2801,7 +2684,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
   .print-register-table .print-id-heading,
   .print-register-table .print-id-cell {
-    width: 10%;
     white-space: nowrap;
     word-break: normal;
     overflow-wrap: normal;
@@ -2864,9 +2746,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   gap: 10px;
   flex-wrap: wrap;
 }
-.group-panel-heading h3 {
-  margin: 0;
-}
 .group-link-row {
   margin: 12px 0;
 }
@@ -2878,15 +2757,12 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   width: 100%;
 }
 .group-members {
-  display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 10px;
 }
 .group-member {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   background: #f0f0f0;
   border: 1px solid #d5d5d5;
   padding: 4px 8px;
@@ -2953,11 +2829,8 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 }
 .group-link-row {
   display: flex;
-  align-items: center;
   justify-content: flex-start;
-  gap: 8px;
   flex-wrap: wrap;
-  margin: 0;
   min-width: 0;
 }
 .group-label {
@@ -3189,7 +3062,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   flex: 0 0 auto;
   padding: 0 8px;
   min-height: 26px;
-  font-size: var(--ui-text-small);
   line-height: 1.2;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -3221,7 +3093,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 .student-note-text {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--ui-text);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -3425,37 +3296,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 
 /* Roster result scope and student-mark inspection (screen only). */
 @media screen {
-  .roster-mode-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 0;
-    margin: 0 0 12px;
-    border: 1px solid var(--line, #d8d8d8);
-  }
-  .roster-mode-switch button {
-    min-height: var(--ui-control-height, 36px);
-    padding: 0 12px;
-    border: 0;
-    border-radius: 0;
-    background: #fff;
-    color: var(--ink, #111);
-    font-size: var(--ui-text-small, 0.78rem);
-    line-height: 1.2;
-  }
-  .roster-mode-switch button + button {
-    border-left: 1px solid var(--line, #d8d8d8);
-  }
-  .roster-mode-switch button:hover {
-    background: #efefef;
-  }
-  .roster-mode-switch button.is-current {
-    background: #e7e7e7;
-    font-weight: 600;
-  }
-  .roster-mode-switch button:focus-visible {
-    outline: 2px solid #111;
-    outline-offset: -2px;
-  }
   .roster-column .student-table .roster-assessment-breakdown {
     display: block;
     margin-top: 3px;
@@ -3596,7 +3436,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
 }
 
-
 /* Class year: optional edit control, using the existing interface scale. */
 @media screen {
   .class-period-row .class-year-field {
@@ -3636,5 +3475,90 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     letter-spacing: normal;
     text-transform: none;
     color: inherit;
+  }
+}
+
+/* Shared segmented controls: roster scope and analytics display. */
+@media screen {
+  .roster-mode-switch,
+  .chart-mode-switch {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 0;
+    border: 1px solid var(--line-strong);
+    background: #fff;
+  }
+  .roster-mode-switch button,
+  .chart-mode-switch button {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    font-size: var(--ui-text-small);
+    font-weight: 400;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .roster-mode-switch button + button,
+  .chart-mode-switch button + button {
+    border-left: 1px solid var(--line-strong);
+  }
+  .roster-mode-switch button:hover:not(.is-current),
+  .chart-mode-switch button:hover:not(.is-current) {
+    background: var(--hover);
+  }
+  .roster-mode-switch button.is-current,
+  .chart-mode-switch button.is-current {
+    background: var(--ink);
+    color: #fff;
+    font-weight: 600;
+  }
+  .roster-mode-switch button:focus-visible,
+  .chart-mode-switch button:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+}
+
+/* Cohort distribution at the end of either print scope. */
+@media print {
+  .print-chart-section {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    break-before: page;
+    page-break-before: always;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print-chart-section h2 {
+    font-size: 14pt;
+    margin: 0 0 5mm;
+    font-weight: 700;
+  }
+  .print-chart-section figcaption p,
+  .print-chart-caption,
+  .print-chart-empty {
+    margin: 0 0 5mm;
+    font-size: 9pt;
+    line-height: 1.4;
+    color: #333;
+  }
+  .print-chart-section svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 128mm;
+  }
+  .print-chart-caption {
+    margin-top: 5mm;
+  }
+  .print-chart-section svg rect,
+  .print-chart-section svg polyline {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

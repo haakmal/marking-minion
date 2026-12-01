@@ -347,11 +347,13 @@ function renderWeightStatus() {
 // View preference is UI-only; it does not affect session exports or marking data.
 let rosterMode = "assessment";
 function rosterAssessmentBreakdown(student) {
-  return state.assignments.map((assessment, index) => {
-    const label = `AT${index + 1}`;
-    const result = isComplete(student, assessment) ? formatMark(calculateStudent(student, assessment)) : "—";
-    return `${label} ${result}`;
-  }).join(" · ");
+  return state.assignments
+    .map((assessment, index) => {
+      const label = `AT${index + 1}`;
+      const result = isComplete(student, assessment) ? formatMark(calculateStudent(student, assessment)) : "—";
+      return `${label} ${result}`;
+    })
+    .join(" · ");
 }
 function renderStudents() {
   const assignment = currentAssignment();
@@ -374,16 +376,13 @@ function renderStudents() {
     const overall = rosterMode === "overall" ? overallStudent(student) : null;
     const completed = overall ? overall.ready : isComplete(student, assignment);
     const mark = completed ? (overall ? overall.mark : calculateStudent(student, assignment)) : null;
-    const overridden = rosterMode === "overall"
-      ? state.assignments.some((a) => hasOverride(student, a))
-      : hasOverride(student, assignment);
+    const overridden = rosterMode === "overall" ? state.assignments.some((a) => hasOverride(student, a)) : hasOverride(student, assignment);
     const breakdown = rosterMode === "overall" ? rosterAssessmentBreakdown(student) : "";
     const row = document.createElement("tr");
     const grade = mark === null ? null : gradeForMark(mark);
     const timing = latenessText(student, assignment);
-    const isIndividual = rosterMode === "overall"
-      ? state.assignments.some((a) => individuallyMarked(student, a))
-      : individuallyMarked(student, assignment);
+    const isIndividual =
+      rosterMode === "overall" ? state.assignments.some((a) => individuallyMarked(student, a)) : individuallyMarked(student, assignment);
     const individualBadge = isIndividual
       ? '<sup class="roster-individual" title="Individually marked within group" aria-label="Individually marked within group">†</sup>'
       : "";
@@ -492,14 +491,16 @@ function studentMatchesQuery(student, rawQuery) {
     );
 }
 document.querySelector("#rosterSearch").addEventListener("input", () => renderStudents());
-for (const [id, mode] of [["rosterAssessmentView", "assessment"], ["rosterOverallView", "overall"]]) {
+for (const [id, mode] of [
+  ["rosterAssessmentView", "assessment"],
+  ["rosterOverallView", "overall"],
+]) {
   document.getElementById(id).addEventListener("click", () => {
     if (rosterMode === mode) return;
     rosterMode = mode;
     renderStudents();
   });
 }
-
 
 function renderMarking() {
   const assignment = currentAssignment();
@@ -642,9 +643,7 @@ const classYearField = document.querySelector("#classYear");
 const editClassYearCheckbox = document.querySelector("#editClassYear");
 editClassYearCheckbox.addEventListener("change", () => {
   classYearField.readOnly = !editClassYearCheckbox.checked;
-  classYearField.title = editClassYearCheckbox.checked
-    ? "Enter the class year (2000–2200)"
-    : "Enable Edit year to change";
+  classYearField.title = editClassYearCheckbox.checked ? "Enter the class year (2000–2200)" : "Enable Edit year to change";
   if (editClassYearCheckbox.checked) classYearField.focus();
 });
 classYearField.addEventListener("change", () => {
@@ -792,6 +791,70 @@ function statsOf(values) {
 function gradeColor(g) {
   return { FL: "#f2c9c9", PS: "#f6e8b9", CR: "#cdebdc", DN: "#cddff6", HD: "#e1d3f4" }[g] || "#dddddd";
 }
+// The same SVG renderer powers the live analytics and printed reports.
+// Print deliberately omits interactive student markers while retaining the
+// observed 10-point distribution and the fitted normal reference curve.
+function distributionChartSVG(marks, { showCurve = false, students = [], assessment = null, selectedStudentId = null } = {}) {
+  if (!marks.length) return "";
+  const { mean, sd } = statsOf(marks);
+  const bins = Array(10).fill(0);
+  for (const mark of marks) bins[Math.min(9, Math.floor(mark / 10))]++;
+  const W = 800,
+    H = 265,
+    L = 40,
+    R = 16,
+    T = 14,
+    B = 36;
+  const chartW = W - L - R,
+    chartH = H - T - B;
+  const normal = (x) => (sd > 0 ? (Math.exp(-0.5 * ((x - mean) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI))) * marks.length * 10 : 0);
+  const curveValues = showCurve && sd > 0 ? Array.from({ length: 101 }, (_, i) => normal(i)) : [];
+  const maxY = Math.max(1, ...bins, ...curveValues);
+  const y = (value) => T + chartH - (value / maxY) * chartH;
+  const grid = Array.from({ length: 5 }, (_, i) => {
+    const value = (maxY * i) / 4;
+    const ordinate = y(value);
+    return `<line x1="${L}" x2="${W - R}" y1="${ordinate}" y2="${ordinate}" stroke="#ddd"/><text x="${L - 8}" y="${ordinate + 4}" text-anchor="end" font-size="11" fill="#666">${formatMark(value)}</text>`;
+  }).join("");
+  const bars = bins
+    .map((count, i) => {
+      const x = L + (i * chartW) / 10 + 3;
+      const height = Math.max(0, T + chartH - y(count));
+      return `<rect x="${x}" y="${y(count)}" width="${chartW / 10 - 6}" height="${height}" fill="${gradeColor(gradeForMark(i * 10 + 5))}"><title>${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${count} students</title></rect>`;
+    })
+    .join("");
+  const curve =
+    showCurve && sd > 0
+      ? `<polyline points="${Array.from({ length: 201 }, (_, i) => {
+          const mark = i / 2;
+          return `${L + (mark * chartW) / 100},${y(normal(mark))}`;
+        }).join(" ")}" fill="none" stroke="#242424" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`
+      : "";
+  const labels = Array.from(
+    { length: 11 },
+    (_, i) => `<text x="${L + (i * chartW) / 10}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#555">${i * 10}</text>`,
+  ).join("");
+  const seenAtMark = new Map();
+  const markers = assessment
+    ? students
+        .map((student) => {
+          const mark = calculateStudent(student, assessment);
+          const rounded = Math.round(mark);
+          const offset = seenAtMark.get(rounded) || 0;
+          seenAtMark.set(rounded, offset + 1);
+          const bin = Math.min(9, Math.floor(mark / 10));
+          const plotY = showCurve && sd > 0 ? y(normal(mark)) : y(bins[bin]);
+          const cx = L + (mark * chartW) / 100;
+          const cy = Math.max(T + 8, Math.min(T + chartH - 8, plotY - 9 - (offset % 3) * 9));
+          const selected = student.id === selectedStudentId;
+          const label = escapeHtml(`${student.name || student.studentId || "Student"}, ${formatMark(mark)} marks. Open student.`);
+          return `<circle class="student-chart-point${selected ? " is-selected" : ""}" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${selected ? 6 : 4.5}" data-student-id="${escapeHtml(student.id)}" role="button" tabindex="0" aria-label="${label}"><title>${label}</title></circle>`;
+        })
+        .join("")
+    : "";
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Student mark distribution from 0 to 100${showCurve && sd > 0 ? ", with a fitted normal reference curve" : ""}">${grid}${bars}${curve}${labels}<line x1="${L}" x2="${W - R}" y1="${T + chartH}" y2="${T + chartH}" stroke="#111"/>${markers}</svg>`;
+}
+
 function renderAnalytics() {
   const a = currentAssignment();
   updateWorkspaceHeading();
@@ -813,6 +876,8 @@ function renderAnalytics() {
     .join("");
   distributionBtn.classList.toggle("is-current", analyticsView === "distribution");
   curveBtn.classList.toggle("is-current", analyticsView === "curve");
+  distributionBtn.setAttribute("aria-pressed", String(analyticsView === "distribution"));
+  curveBtn.setAttribute("aria-pressed", String(analyticsView === "curve"));
   analyticsNote.textContent = n
     ? `Based on ${n} ${isOverall ? "fully graded class" : "graded"} ${n === 1 ? "student" : "students"}. ${state.students.length - n} incomplete ${state.students.length - n === 1 ? "record is" : "records are"} excluded. ${analyticsView === "curve" ? "The curve is a normal-distribution reference fitted to this cohort, not a grading target." : "Bars show observed marks in 10-point intervals."}`
     : "No final marks yet. Complete every rubric criterion or enter a manual final assessment mark.";
@@ -827,61 +892,12 @@ function renderAnalytics() {
     analyticsChart.innerHTML = '<div class="empty-state">Complete a student rubric to see the mark distribution.</div>';
     return;
   }
-  const bins = Array(10).fill(0);
-  for (const mark of marks) bins[Math.min(9, Math.floor(mark / 10))]++;
-  const W = 800,
-    H = 265,
-    L = 40,
-    R = 16,
-    T = 14,
-    B = 36,
-    chartW = W - L - R,
-    chartH = H - T - B;
-  const normal = (x) => (sd > 0 ? (Math.exp(-0.5 * ((x - mean) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI))) * n * 10 : 0);
-  const maxY = Math.max(1, ...bins, ...(analyticsView === "curve" && sd > 0 ? Array.from({ length: 101 }, (_, i) => normal(i)) : []));
-  const y = (v) => T + chartH - (v / maxY) * chartH;
-  let lines = "";
-  for (let k = 0; k <= 4; k++) {
-    const v = (maxY * k) / 4;
-    const py = y(v);
-    lines += `<line x1="${L}" x2="${W - R}" y1="${py}" y2="${py}" stroke="#ddd"/><text x="${L - 8}" y="${py + 4}" text-anchor="end" font-size="11" fill="#666">${formatMark(v)}</text>`;
-  }
-  let bars = bins
-    .map((v, i) => {
-      const x = L + (i * chartW) / 10 + 3;
-      const bw = chartW / 10 - 6;
-      return `<rect x="${x}" y="${y(v)}" width="${bw}" height="${Math.max(0, T + chartH - y(v))}" fill="${gradeColor(gradeForMark(i * 10 + 5))}"/><title>${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${v} students</title>`;
-    })
-    .join("");
-  let curve = "";
-  if (analyticsView === "curve" && sd > 0) {
-    const points = Array.from({ length: 201 }, (_, i) => {
-      const x = i / 2;
-      return `${L + (x / 100) * chartW},${y(normal(x))}`;
-    }).join(" ");
-    curve = `<polyline points="${points}" fill="none" stroke="#242424" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-  }
-  const labels = Array.from(
-    { length: 11 },
-    (_, i) => `<text x="${L + (i * chartW) / 10}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#666">${i * 10}</text>`,
-  ).join("");
-  // In assessment scope, show actual student marks as selectable dots. Overall
-  // scope intentionally omits markers: an aggregate result spans assessments.
-  const positions = new Map();
-  const markers = isOverall ? "" : candidates.map((student) => {
-    const mark = calculateStudent(student, a);
-    const rounded = Math.round(mark);
-    const seen = positions.get(rounded) || 0;
-    positions.set(rounded, seen + 1);
-    const x = L + (mark / 100) * chartW;
-    const bin = Math.min(9, Math.floor(mark / 10));
-    const plotY = analyticsView === "curve" && sd > 0 ? y(normal(mark)) : y(bins[bin]);
-    const cy = Math.max(T + 8, Math.min(T + chartH - 8, plotY - 9 - (seen % 3) * 9));
-    const selected = student.id === state.selectedStudentId;
-    const accessibleName = escapeHtml(`${student.name || student.studentId || "Student"}, ${formatMark(mark)} marks. Open student.`);
-    return `<circle class="student-chart-point${selected ? " is-selected" : ""}" cx="${x.toFixed(2)}" cy="${cy.toFixed(2)}" r="${selected ? 6 : 4.5}" data-student-id="${escapeHtml(student.id)}" role="button" tabindex="0" aria-label="${accessibleName}"><title>${accessibleName}</title></circle>`;
-  }).join("");
-  analyticsChart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-label="Marks distribution chart">${lines}${bars}${curve}${labels}<line x1="${L}" x2="${W - R}" y1="${T + chartH}" y2="${T + chartH}" stroke="#111"/>${markers}</svg>`;
+  analyticsChart.innerHTML = distributionChartSVG(marks, {
+    showCurve: analyticsView === "curve",
+    students: isOverall ? [] : candidates,
+    assessment: a,
+    selectedStudentId: state.selectedStudentId,
+  });
   if (!isOverall) analyticsNote.textContent += " Select a student dot to open their assessment.";
 }
 distributionBtn.addEventListener("click", () => {
@@ -943,8 +959,14 @@ function validateImportedState(data) {
   )
     throw new Error("Invalid class or assessments.");
   const upgraded = structuredClone(payload);
-  if (upgraded.classPeriod !== undefined && (typeof upgraded.classPeriod !== "string" || !["", "Term 1", "Term 2", "Term 3", "Semester 1", "Semester 2", "Summer term"].includes(upgraded.classPeriod))) throw new Error("Invalid class term or semester.");
-  if (upgraded.classYear !== undefined && (!Number.isInteger(upgraded.classYear) || upgraded.classYear < 2000 || upgraded.classYear > 2200)) throw new Error("Invalid class year.");
+  if (
+    upgraded.classPeriod !== undefined &&
+    (typeof upgraded.classPeriod !== "string" ||
+      !["", "Term 1", "Term 2", "Term 3", "Semester 1", "Semester 2", "Summer term"].includes(upgraded.classPeriod))
+  )
+    throw new Error("Invalid class term or semester.");
+  if (upgraded.classYear !== undefined && (!Number.isInteger(upgraded.classYear) || upgraded.classYear < 2000 || upgraded.classYear > 2200))
+    throw new Error("Invalid class year.");
   if (upgraded.classYear === undefined) upgraded.classYear = new Date().getFullYear();
   if (upgraded.classPeriod === undefined) upgraded.classPeriod = "";
   if (!Array.isArray(upgraded.students)) migrateState(upgraded);
@@ -1450,6 +1472,24 @@ for (const [field, shared] of [
     if (shared) render();
   });
 }
+// Append the requested scope's chart at the end of the register, independently
+// of the on-screen analytics selection. Incomplete students are excluded.
+function printableMarkDistribution(assessment, allAssessments) {
+  const completed = state.students.filter((student) => (allAssessments ? overallStudent(student).ready : isComplete(student, assessment)));
+  const marks = completed.map((student) => (allAssessments ? overallStudent(student).mark : calculateStudent(student, assessment)));
+  const title = allAssessments ? "Overall class grade distribution" : `${assessment.name || "Assessment"} — mark distribution`;
+  const summary = marks.length ? statsOf(marks) : null;
+  const description = summary
+    ? `${marks.length} of ${state.students.length} students graded · Mean ${formatMark(summary.mean)} · Median ${formatMark(summary.median)} · SD ${formatMark(summary.sd)}`
+    : `No complete ${allAssessments ? "overall results" : "assessment marks"} available to plot.`;
+  const note =
+    summary && summary.sd > 0
+      ? "Bars show observed marks in 10-point intervals. The dark curve is a fitted normal reference, not a grading target."
+      : "Bars show observed marks in 10-point intervals. A fitted normal curve requires variation in completed marks.";
+  const svg = marks.length ? distributionChartSVG(marks, { showCurve: true }) : "";
+  return `<figure class="print-chart-section"><figcaption><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></figcaption>${svg || '<p class="print-chart-empty">No completed results to plot.</p>'}<p class="print-chart-caption">${note}</p></figure>`;
+}
+
 function renderCohortPrint() {
   const scope = document.querySelector("#printScope").value;
   const all = scope === "all";
@@ -1513,7 +1553,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong></td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. * denotes a manual override. Group membership appears beneath names. † denotes an individual result within a group. Lateness is informational only; no penalties or hurdles are calculated.</p>`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. * denotes a manual override. Group membership appears beneath names. † denotes an individual result within a group. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -1538,7 +1578,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong></td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. * identifies a manually overridden assessment mark; rubric selections are retained for reference only. Group membership appears beneath student names; † identifies an individual result within a group. Lateness is informational and does not affect the mark. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. * identifies a manually overridden assessment mark; rubric selections are retained for reference only. Group membership appears beneath student names; † identifies an individual result within a group. Lateness is informational and does not affect the mark. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 window.addEventListener("beforeprint", renderCohortPrint);

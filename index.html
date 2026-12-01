@@ -5,18 +5,17 @@
     <meta content="width=device-width,initial-scale=1" name="viewport" />
     <title>Marking Minion</title>
     <link href="style.css" rel="stylesheet" />
-      <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
-      <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png" />
-      <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-16x16.png" />
-      <link rel="manifest" href="./assets/site.webmanifest" />
-    </head>
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-16x16.png" />
+    <link rel="manifest" href="./assets/site.webmanifest" />
   </head>
   <body>
     <header class="app-header print-remove">
       <div>
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.6">v1.6.8</span>
+          <span class="version-label" aria-label="Version 1.6">v1.6.9</span>
         </div>
       </div>
       <div class="header-actions">
@@ -68,15 +67,28 @@
               </label>
             </div>
             <div class="class-period-row">
-              <label><span>Term / semester</span><select id="classPeriod">
-                <option value="">Not specified</option>
-                <option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Term 3">Term 3</option>
-                <option value="Semester 1">Semester 1</option><option value="Semester 2">Semester 2</option>
-                <option value="Summer term">Summer term</option>
-              </select></label>
+              <label
+                ><span>Term / semester</span
+                ><select id="classPeriod">
+                  <option value="">Not specified</option>
+                  <option value="Term 1">Term 1</option>
+                  <option value="Term 2">Term 2</option>
+                  <option value="Term 3">Term 3</option>
+                  <option value="Semester 1">Semester 1</option>
+                  <option value="Semester 2">Semester 2</option>
+                  <option value="Summer term">Summer term</option>
+                </select></label
+              >
               <div class="class-year-field">
                 <label for="classYear"><span>Year</span></label>
-                <input id="classYear" type="number" min="2000" max="2200" step="1" readonly title="Automatically generated; enable Edit year to change" />
+                <input
+                  id="classYear"
+                  type="number"
+                  min="2000"
+                  max="2200"
+                  step="1"
+                  readonly
+                  title="Automatically generated; enable Edit year to change" />
                 <label class="class-year-edit-toggle" for="editClassYear">
                   <input id="editClassYear" type="checkbox" />
                   <span>Edit year</span>
@@ -212,12 +224,50 @@
               <div class="marking-student-heading">
                 <h2 id="markingTitle">Select a student</h2>
                 <div class="student-note-toolbar print-remove">
-                  <button id="studentNoteToggle" class="student-note-trigger" type="button" hidden aria-expanded="false" aria-controls="studentNotePanel" title="Add note" aria-label="Add note">
-                    <svg class="note-page-icon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M13 3v5h5"/><path d="m11 15 7-7 2 2-7 7-3 1z"/></svg>
+                  <button
+                    id="studentNoteToggle"
+                    class="student-note-trigger"
+                    type="button"
+                    hidden
+                    aria-expanded="false"
+                    aria-controls="studentNotePanel"
+                    title="Add note"
+                    aria-label="Add note">
+                    <svg
+                      class="note-page-icon"
+                      aria-hidden="true"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                      <path d="M13 3v5h5" />
+                      <path d="m11 15 7-7 2 2-7 7-3 1z" />
+                    </svg>
                     <span id="studentNoteToggleText">Add note</span>
                   </button>
-                  <button id="studentNoteEdit" type="button" class="student-note-icon override-icon" title="Edit note" aria-label="Edit note" hidden>✎</button>
-                  <button id="studentNoteRemove" type="button" class="student-note-icon student-note-remove override-icon" title="Remove note" aria-label="Remove note" hidden>×</button>
+                  <button
+                    id="studentNoteEdit"
+                    type="button"
+                    class="student-note-icon override-icon"
+                    title="Edit note"
+                    aria-label="Edit note"
+                    hidden>
+                    ✎
+                  </button>
+                  <button
+                    id="studentNoteRemove"
+                    type="button"
+                    class="student-note-icon student-note-remove override-icon"
+                    title="Remove note"
+                    aria-label="Remove note"
+                    hidden>
+                    ×
+                  </button>
                 </div>
               </div>
             </div>
@@ -267,7 +317,11 @@
                 <div id="studentNoteText" class="student-note-text"></div>
               </div>
               <form id="studentNoteForm" class="student-note-form" hidden>
-                <textarea id="studentNoteInput" rows="5" aria-label="Assessment note or feedback" placeholder="Add a note or assessment feedback for this student…"></textarea>
+                <textarea
+                  id="studentNoteInput"
+                  rows="5"
+                  aria-label="Assessment note or feedback"
+                  placeholder="Add a note or assessment feedback for this student…"></textarea>
               </form>
             </section>
             <div class="print-record-meta">
@@ -326,9 +380,12 @@
               <div class="chart-controls">
                 <select id="analyticsScope" aria-label="Analytics scope">
                   <option value="current">Current assessment</option>
-                  <option value="overall">Combined class grade</option></select
-                ><button class="is-current" id="distributionBtn" type="button">Distribution</button
-                ><button id="curveBtn" type="button">Curve</button>
+                  <option value="overall">Combined class grade</option>
+                </select>
+                <div class="chart-mode-switch" role="group" aria-label="Chart display">
+                  <button class="is-current" id="distributionBtn" type="button" aria-pressed="true">Distribution</button>
+                  <button id="curveBtn" type="button" aria-pressed="false">Curve</button>
+                </div>
               </div>
             </div>
             <div class="stats-grid" id="statsGrid"></div>
@@ -350,6 +407,5 @@
       </div></template
     >
     <script src="app.js"></script>
-     
-</body>
+  </body>
 </html>
