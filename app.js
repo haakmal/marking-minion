@@ -1529,7 +1529,7 @@ function renderCohortPrint() {
           `<div class="print-note-entry">${relevantAssessments.length > 1 ? `<strong>${escapeHtml(n.name)}:</strong> ` : ""}<span>${escapeHtml(n.value)}</span></div>`,
       )
       .join("");
-    return `<tr class="print-student-note-row"><td colspan="${columnCount}"><div class="print-note-wrap"><strong class="print-note-title">Notes for ${escapeHtml(st.name || st.studentId || "student")}</strong>${content}</div></td></tr>`;
+    return `<tr class="print-student-note-row"><td colspan="${columnCount}"><div class="print-note-wrap"><strong class="print-note-title">Notes for ${escapeHtml(st.name || st.studentId || "student")}</strong> ${content}</div></td></tr>`;
   };
 
   if (all) {

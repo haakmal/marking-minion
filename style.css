@@ -3276,9 +3276,19 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     white-space: normal;
   }
   .print-register-table .print-note-title {
-    display: block;
-    margin-bottom: 3px;
+    display: inline;
+    margin: 0 4px 0 0;
     font-size: 7pt;
+  }
+
+  .print-register-table .print-note-title::after {
+    content: ":";
+  }
+
+  /* Keep the first note on the same line as its heading */
+  .print-register-table .print-note-entry:first-of-type {
+    display: inline;
+    margin-top: 0;
   }
   .print-register-table .print-note-entry {
     white-space: pre-wrap;
@@ -3526,11 +3536,11 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 @media print {
   .print-chart-section {
     display: block;
-    margin: 0;
+    margin: 8mm 0 0;
     padding: 0;
     border: 0;
-    break-before: page;
-    page-break-before: always;
+    break-before: auto;
+    page-break-before: auto;
     break-inside: avoid;
     page-break-inside: avoid;
   }
