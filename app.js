@@ -1863,16 +1863,17 @@ function updateCopyGradesAvailability(student, assessment) {
 
 function formatCopiedRubricGrades(student, assessment) {
   const selections = studentMarks(student, assessment);
-  const grades = assessment.criteria.map((criterion) => {
+  const grades = assessment.criteria.map((criterion, index) => {
     const band = bandByKey(selections[criterion.id]);
-    return band ? `${COPY_GRADE_EMOJI[band.key]} ${band.short}` : "⚪ Not marked";
+    const grade = band ? `${COPY_GRADE_EMOJI[band.key]} ${band.short}` : "⚪ Not marked";
+    return `CR${index + 1}: ${grade}`;
   });
   const selected = assessment.criteria.some((criterion) => bandByKey(selections[criterion.id]));
   const complete = isComplete(student, assessment);
   // The existing calculation already respects manual overrides and group marking.
   // Incomplete rubrics retain their provisional numeric result but are explicitly labelled.
   const mark = complete || selected ? calculateStudent(student, assessment).toFixed(2) : "—";
-  return `**Grade:** ${grades.join(", ")} [Marks: ${mark}${complete ? "" : " (in progress)"}]`;
+  return `${grades.join(" · ")} [Marks: ${mark}${complete ? "" : " (in progress)"}]`;
 }
 
 async function writeGradesClipboard(value) {
