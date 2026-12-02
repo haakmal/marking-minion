@@ -3572,3 +3572,23 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     print-color-adjust: exact;
   }
 }
+
+
+/* Copy rubric bands: reuse the existing note-toolbar control sizing. */
+@media screen {
+  .student-note-toolbar .copy-grades-trigger {
+    min-height: var(--ui-icon-size, 30px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .student-note-toolbar .copy-grades-trigger svg {
+    display: block;
+    flex: none;
+  }
+  .student-note-toolbar .copy-grades-trigger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}

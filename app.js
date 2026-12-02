@@ -505,6 +505,7 @@ for (const [id, mode] of [
 function renderMarking() {
   const assignment = currentAssignment();
   const student = currentStudent();
+  updateCopyGradesAvailability(student, assignment);
 
   if (!student) {
     els.markingTitle.textContent = "Select a student";
@@ -1842,3 +1843,84 @@ document.getElementById("studentNoteRemove").addEventListener("click", () => {
   renderStudents();
   renderStudentNote(student, assessment);
 });
+
+
+// Clipboard-only Markdown companion for Obsidian (no student identifiers or file access).
+// Criterion order and band labels come from the active assessment and existing marks.
+const COPY_GRADE_EMOJI = Object.freeze({
+  NONE: "🔴", FL: "🔴", PS: "🟡", CR: "🟢", DN: "🔵", HD: "🟣", PERFECT: "🟣",
+});
+const copyRubricGradesButton = document.getElementById("copyRubricGrades");
+const copyRubricGradesStatus = document.getElementById("copyRubricGradesStatus");
+
+function updateCopyGradesAvailability(student, assessment) {
+  const button = document.getElementById("copyRubricGrades");
+  if (!button) return;
+  button.disabled = !student || !assessment?.criteria?.length;
+  document.getElementById("copyRubricGradesText").textContent = "Copy grades";
+  document.getElementById("copyRubricGradesStatus").textContent = "";
+}
+
+function formatCopiedRubricGrades(student, assessment) {
+  const selections = studentMarks(student, assessment);
+  const grades = assessment.criteria.map((criterion) => {
+    const band = bandByKey(selections[criterion.id]);
+    return band ? `${COPY_GRADE_EMOJI[band.key]} ${band.short}` : "⚪ Not marked";
+  });
+  const selected = assessment.criteria.some((criterion) => bandByKey(selections[criterion.id]));
+  const complete = isComplete(student, assessment);
+  // The existing calculation already respects manual overrides and group marking.
+  // Incomplete rubrics retain their provisional numeric result but are explicitly labelled.
+  const mark = complete || selected ? calculateStudent(student, assessment).toFixed(2) : "—";
+  return `**Grade:** ${grades.join(", ")} [Marks: ${mark}${complete ? "" : " (in progress)"}]`;
+}
+
+async function writeGradesClipboard(value) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch (error) {
+      // file:// and restricted contexts may reject the modern Clipboard API.
+    }
+  }
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+  document.body.appendChild(field);
+  const priorFocus = document.activeElement;
+  field.focus();
+  field.select();
+  let copied = false;
+  try { copied = document.execCommand("copy"); }
+  finally {
+    field.remove();
+    if (priorFocus?.focus) priorFocus.focus();
+  }
+  if (!copied) throw new Error("Clipboard permission unavailable");
+}
+
+copyRubricGradesButton.addEventListener("click", async () => {
+  const student = currentStudent();
+  const assessment = currentAssignment();
+  if (!student || !assessment?.criteria?.length) return;
+  const markdown = formatCopiedRubricGrades(student, assessment);
+  copyRubricGradesButton.disabled = true;
+  try {
+    await writeGradesClipboard(markdown);
+    copyRubricGradesStatus.textContent = "Grades copied to clipboard.";
+    document.getElementById("copyRubricGradesText").textContent = "Copied";
+  } catch (error) {
+    copyRubricGradesStatus.textContent = "Unable to copy grades. Check clipboard permissions.";
+    document.getElementById("copyRubricGradesText").textContent = "Copy failed";
+  } finally {
+    // A selection may change during an asynchronous clipboard operation.
+    updateCopyGradesAvailabilityState();
+  }
+});
+
+function updateCopyGradesAvailabilityState() {
+  const student = currentStudent();
+  copyRubricGradesButton.disabled = !student || !currentAssignment()?.criteria?.length;
+}
