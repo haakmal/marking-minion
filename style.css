@@ -3574,21 +3574,187 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 }
 
 
-/* Copy rubric bands: reuse the existing note-toolbar control sizing. */
+/* v1.7.0: stable, two-row header at narrower browser widths. */
 @media screen {
-  .student-note-toolbar .copy-grades-trigger {
-    min-height: var(--ui-icon-size, 30px);
-    display: inline-flex;
+  .app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 6px;
+    column-gap: 16px;
+    row-gap: 10px;
+  }
+
+  .app-header-brand {
+    min-width: 0;
+  }
+
+  .app-header .app-brand {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .app-header h1 {
     white-space: nowrap;
   }
-  .student-note-toolbar .copy-grades-trigger svg {
-    display: block;
+
+  .app-header .version-label {
     flex: none;
   }
-  .student-note-toolbar .copy-grades-trigger:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+
+  /* Counts are separate, colour-coded cells in a single quiet container. */
+  .marking-progress {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font-size: var(--ui-text-small);
+    white-space: nowrap;
+  }
+
+  .marking-progress > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 10px;
+    min-height: var(--ui-control-height);
+  }
+
+  .marking-progress > span + span {
+    border-left: 1px solid var(--line);
+  }
+
+  .marking-progress .progress-graded {
+    background: #dcf0e4;
+  }
+
+  .marking-progress .progress-pending {
+    background: #fcf0cb;
+  }
+
+  .marking-progress strong {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 750;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app-header .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .app-header .header-actions > button {
+    white-space: nowrap;
+  }
+
+  .app-header .print-controls {
+    min-width: 0;
+  }
+
+  .app-header .print-controls .print-select-label {
+    padding-left: 0;
+    min-width: 0;
+  }
+
+  .app-header .print-controls select {
+    min-width: 0;
+    max-width: 210px;
+  }
+}
+
+@media screen and (max-width: 1200px) {
+  .app-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-header-brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .marking-progress {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .app-header .header-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+}
+
+@media screen and (max-width: 540px) {
+  .app-header {
+    padding: 12px;
+    column-gap: 8px;
+    row-gap: 9px;
+  }
+
+  .app-header .app-brand {
+    gap: 5px;
+  }
+
+  .app-header h1 {
+    font-size: clamp(1.05rem, 4.3vw, 1.3rem);
+  }
+
+  .app-header .version-label {
+    padding: 2px 4px;
+    font-size: 0.59rem;
+  }
+
+  /* Stack the two counts inside their container to keep the first row intact. */
+  .marking-progress {
+    flex-direction: column;
+    font-size: 0.67rem;
+  }
+
+  .marking-progress > span {
+    justify-content: flex-start;
+    min-height: 21px;
+    gap: 4px;
+    padding: 2px 6px;
+  }
+
+  .marking-progress > span + span {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .marking-progress strong {
+    font-size: 0.8rem;
+  }
+
+  .app-header .header-actions .print-controls {
+    flex: 1 1 210px;
+    max-width: 100%;
+  }
+
+  .app-header .print-controls .print-select-label {
+    flex: 1 1 auto;
+  }
+
+  .app-header .print-controls select {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media screen and (max-width: 360px) {
+  .app-header h1 {
+    font-size: 1rem;
   }
 }

@@ -12,32 +12,30 @@
   </head>
   <body>
     <header class="app-header print-remove">
-      <div>
+      <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.6.12">v1.6.12</span>
+          <span class="version-label" aria-label="Version 1.7.0">v1.7.0</span>
         </div>
       </div>
+      <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
+        <span class="progress-graded"><strong id="gradedCount">0</strong> graded</span>
+        <span class="progress-pending"><strong id="pendingCount">0</strong> in progress</span>
+      </div>
       <div class="header-actions">
-        <div class="marking-progress" id="markingProgress" aria-live="polite">
-          <span><strong id="gradedCount">0</strong> graded</span><span><strong id="pendingCount">0</strong> in progress</span>
-        </div>
-        <button id="importBtn" type="button">Import session</button><button id="exportBtn" type="button">Export session</button>
+        <button id="importBtn" type="button" aria-label="Import session">Import</button>
+        <button id="exportBtn" type="button" aria-label="Export session">Export</button>
         <div class="print-controls" role="group" aria-label="Print records">
-          <label class="print-select-label"
-            ><span>Print</span
-            ><select id="printScope" aria-label="Print scope">
+          <label class="print-select-label">
+            <select id="printScope" aria-label="Print scope">
               <option value="current">Current assessment</option>
               <option value="all">Class summary (all assessments)</option>
-            </select></label
-          ><button id="printBtn" type="button">Print record</button>
+            </select>
+          </label>
+          <button id="printBtn" type="button" aria-label="Print selected report">Print</button>
         </div>
-        <input type="file" id="importFile" accept=".json,application/json" hidden aria-label="Select saved session file" /><button
-          class="danger"
-          id="resetBtn"
-          type="button">
-          Start fresh
-        </button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden aria-label="Select saved session file" />
+        <button class="danger" id="resetBtn" type="button">Start fresh</button>
       </div>
     </header>
     <aside class="marking-advisory" role="note">
