@@ -712,7 +712,6 @@ h2 {
   }
   .workspace-intro {
     align-items: start;
-    flex-direction: column;
   }
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -3471,7 +3470,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
 }
 
-
 /* v1.7.0: stable, two-row header at narrower browser widths. */
 @media screen {
   .app-header {
@@ -3657,7 +3655,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
 }
 
-
 /* v1.7.1 — one compact indicator system for roster, workspace and print. */
 .status-label {
   --status-bg: #f2f2f2;
@@ -3682,13 +3679,32 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 .student-elp-toggle[hidden] {
   display: none !important;
 }
-.status-label--grade { font-size: 0.76rem; min-width: 2.4em; padding: 2px 5px; }
+.status-label--grade {
+  font-size: 0.76rem;
+  min-width: 2.4em;
+  padding: 2px 5px;
+}
 .status-label--grade.grade-fl,
-.status-label--late { --status-bg: #f8e0e0; --status-border: #dc9f9f; }
-.status-label--grade.grade-ps { --status-bg: #fcf0cb; --status-border: #ddc88d; }
-.status-label--grade.grade-cr { --status-bg: #dcf0e4; --status-border: #a8d2b7; }
-.status-label--grade.grade-dn { --status-bg: #dfeaf9; --status-border: #adc6e7; }
-.status-label--grade.grade-hd { --status-bg: #eee3f8; --status-border: #ccb4e3; }
+.status-label--late {
+  --status-bg: #f8e0e0;
+  --status-border: #dc9f9f;
+}
+.status-label--grade.grade-ps {
+  --status-bg: #fcf0cb;
+  --status-border: #ddc88d;
+}
+.status-label--grade.grade-cr {
+  --status-bg: #dcf0e4;
+  --status-border: #a8d2b7;
+}
+.status-label--grade.grade-dn {
+  --status-bg: #dfeaf9;
+  --status-border: #adc6e7;
+}
+.status-label--grade.grade-hd {
+  --status-bg: #eee3f8;
+  --status-border: #ccb4e3;
+}
 
 /* Student attributes stay with the name; manual overrides stay with marks. */
 .roster-column .student-table .roster-student-line > .status-label {
@@ -3702,8 +3718,11 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   max-width: 100%;
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
+  padding: 0 0 3px;
 }
-.group-member-name .status-label { margin-left: 5px; }
+.group-member-name .status-label {
+  margin-left: 5px;
+}
 
 /* EP is a reference flag, not a grading or lateness state. */
 .student-note-toolbar .student-elp-toggle {
@@ -3743,8 +3762,13 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   width: 100%;
   margin-top: 4px;
 }
-.result-value-stack .workspace-grade-meta .overall-grade { margin: 0; }
-.workspace-override-badge { font-size: 0.58rem; padding: 0 3px; }
+.result-value-stack .workspace-grade-meta .overall-grade {
+  margin: 0;
+}
+.workspace-override-badge {
+  font-size: 0.58rem;
+  padding: 0 3px;
+}
 
 @media print {
   .print-register-table .print-name-line {
@@ -3754,7 +3778,10 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     gap: 3px;
     min-width: 0;
   }
-  .print-register-table .print-name-text { min-width: 0; max-width: 100%; }
+  .print-register-table .print-name-text {
+    min-width: 0;
+    max-width: 100%;
+  }
   .print-register-table .status-label {
     font-size: 6.2pt;
     line-height: 1.2;
@@ -3765,13 +3792,22 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .print-register-table .mark-with-status { gap: 2px; }
-  .print-register-table .mark-with-status .status-label { font-size: 6pt; padding: 0 2px; }
+  .print-register-table .mark-with-status {
+    gap: 2px;
+  }
+  .print-register-table .mark-with-status .status-label {
+    font-size: 6pt;
+    padding: 0 2px;
+  }
 }
 
 /* v1.7.2 - withdrawal is an administrative state, not a grade. */
-.marking-progress > span[hidden] { display: none !important; }
-.marking-progress .progress-withdrawn { background: #f1f1f1; }
+.marking-progress > span[hidden] {
+  display: none !important;
+}
+.marking-progress .progress-withdrawn {
+  background: #f1f1f1;
+}
 .student-note-toolbar .student-withdrawal-toggle {
   display: inline-flex;
   align-items: center;
@@ -3783,7 +3819,9 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   cursor: pointer;
   white-space: nowrap;
 }
-.student-note-toolbar .student-withdrawal-toggle[hidden] { display: none !important; }
+.student-note-toolbar .student-withdrawal-toggle[hidden] {
+  display: none !important;
+}
 .student-note-toolbar .student-withdrawal-toggle input {
   width: 16px;
   height: 16px;
@@ -3811,21 +3849,38 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   font-size: var(--ui-text-small);
   line-height: 1.4;
 }
-.withdrawal-message[hidden] { display: none !important; }
+.withdrawal-message[hidden] {
+  display: none !important;
+}
 .marking-panel.is-withdrawn .marking-criteria,
 .marking-panel.is-withdrawn .group-panel,
-.marking-panel.is-withdrawn .late-panel { opacity: 0.52; }
+.marking-panel.is-withdrawn .late-panel {
+  opacity: 0.52;
+}
 .marking-panel.is-withdrawn .overall-mark {
   font-size: 1.2rem;
   letter-spacing: 0;
 }
-.roster-column .student-table tr.is-withdrawn td { background: #f3f3f3; color: #666; }
-.roster-column .student-table tr.is-withdrawn .roster-student-name { text-decoration: line-through; }
-.roster-column .student-table tr.is-withdrawn.active td { background: #e9e9e9; }
-.roster-column .student-table tr.is-withdrawn:hover td { background: #e7e7e7; }
+.roster-column .student-table tr.is-withdrawn td {
+  background: #f3f3f3;
+  color: #666;
+}
+.roster-column .student-table tr.is-withdrawn .roster-student-name {
+  text-decoration: line-through;
+}
+.roster-column .student-table tr.is-withdrawn.active td {
+  background: #e9e9e9;
+}
+.roster-column .student-table tr.is-withdrawn:hover td {
+  background: #e7e7e7;
+}
 @media print {
-  .print-register-table .print-name-line { align-items: center; }
-  .print-register-table .print-name-text { line-height: 1.25; }
+  .print-register-table .print-name-line {
+    align-items: center;
+  }
+  .print-register-table .print-name-text {
+    line-height: 1.25;
+  }
   .print-register-table .status-label {
     background: transparent !important;
     border: 1px solid #999;
@@ -3834,8 +3889,13 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     padding: 0 3px;
   }
   .print-register-table .print-withdrawn-row td,
-  .print-register-table .print-withdrawn-cell { background: #f4f4f4 !important; color: #666; }
-  .print-register-table .print-withdrawn-row .print-name-text { text-decoration: line-through; }
+  .print-register-table .print-withdrawn-cell {
+    background: #f4f4f4 !important;
+    color: #666;
+  }
+  .print-register-table .print-withdrawn-row .print-name-text {
+    text-decoration: line-through;
+  }
   .print-register-table .print-withdrawn-note {
     display: block;
     margin-top: 3px;
@@ -3926,9 +3986,10 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     white-space: nowrap;
     color: #555;
   }
-  .print-indicator-key .indicator-key-heading { color: #555; }
+  .print-indicator-key .indicator-key-heading {
+    color: #555;
+  }
 }
-
 
 /* v1.7.4 — a single key above the roster, with viewport-aware table scrolling. */
 @media screen {
@@ -3959,7 +4020,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     border: 0;
   }
 }
-
 
 /* v1.7.6 — use the workspace/viewport height as a ceiling, not a forced height.
    Short rosters end at their final row; longer rosters scroll within this limit. */

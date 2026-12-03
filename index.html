@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.7.6">v1.7.6</span>
+          <span class="version-label" aria-label="Version 1.7.6">v1.7.7</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -224,7 +224,11 @@
               <div class="marking-student-heading">
                 <h2 id="markingTitle">Select a student</h2>
                 <div class="student-note-toolbar print-remove">
-                  <label id="studentElpControl" class="student-elp-toggle" title="Equitable Learning Plan: reference only; no marking adjustments applied." hidden>
+                  <label
+                    id="studentElpControl"
+                    class="student-elp-toggle"
+                    title="Equitable Learning Plan: reference only; no marking adjustments applied."
+                    hidden>
                     <input type="checkbox" id="studentElp" aria-label="Student has an Equitable Learning Plan" />
                     <span>ELP</span>
                   </label>
@@ -258,10 +262,23 @@
                     </svg>
                     <span id="studentNoteToggleText">Add note</span>
                   </button>
-                  <button id="copyRubricGrades" class="student-note-trigger copy-grades-trigger" type="button" disabled
-                    title="Copy rubric grades and assessment mark as Markdown" aria-label="Copy rubric grades and assessment mark">
-                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                      stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <button
+                    id="copyRubricGrades"
+                    class="student-note-trigger copy-grades-trigger"
+                    type="button"
+                    disabled
+                    title="Copy rubric grades and assessment mark as Markdown"
+                    aria-label="Copy rubric grades and assessment mark">
+                    <svg
+                      aria-hidden="true"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round">
                       <rect x="8" y="8" width="12" height="12" rx="1" />
                       <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
                     </svg>
@@ -306,7 +323,14 @@
                   </form>
                   <div class="workspace-grade-meta">
                     <span class="overall-grade" id="overallGrade">—</span>
-                    <span id="workspaceOverrideBadge" class="status-label status-label--override workspace-override-badge" title="Manually overridden final mark" aria-label="Manually overridden final mark" hidden>OV</span>
+                    <span
+                      id="workspaceOverrideBadge"
+                      class="status-label status-label--override workspace-override-badge"
+                      title="Manually overridden final mark"
+                      aria-label="Manually overridden final mark"
+                      hidden
+                      >OV</span
+                    >
                   </div>
                 </div>
                 <div class="override-controls print-remove" id="overrideControls" hidden>
@@ -374,9 +398,7 @@
                   ><button id="groupAdd" type="button">Add</button>
                 </div>
               </div>
-              <label class="group-individual"
-                ><input id="groupIndividual" type="checkbox" /> Individual mark for this student</label
-              >
+              <label class="group-individual"><input id="groupIndividual" type="checkbox" /> Individual mark for this student</label>
             </section>
             <section class="late-panel print-remove" aria-labelledby="lateHeading">
               <div class="late-panel-heading">
