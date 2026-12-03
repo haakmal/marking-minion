@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.8.1">v1.8.1</span>
+          <span class="version-label" aria-label="Version 1.8.2">v1.8.2</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -373,22 +373,25 @@
                 <h3>Group marking</h3>
                 <span id="groupStatus" class="section-note"></span>
               </div>
-              <div class="group-link-row">
-                <span class="group-label">Grouped with:</span>
-                <div id="groupMembers" class="group-members"></div>
+              <label class="group-individual"><input id="groupIndividual" type="checkbox" /> Individual mark for this student</label>
+              <div class="group-search-row">
+                <span class="group-label">Add to group</span>
                 <div class="group-add-controls">
-                  <label class="sr-only" for="groupSearch">Find student to add to group</label
-                  ><input
-                    id="groupSearch"
-                    type="search"
-                    list="groupCandidates"
-                    placeholder="Name or ID"
-                    autocomplete="off"
-                    aria-label="Find student to add to group" /><datalist id="groupCandidates"></datalist
-                  ><button id="groupAdd" type="button">Add</button>
+                  <label class="sr-only" for="groupSearch">Find student to add to group</label>
+                  <input id="groupSearch" type="search" list="groupCandidates" placeholder="Name or ID"
+                    autocomplete="off" aria-label="Find student to add to group" />
+                  <datalist id="groupCandidates"></datalist>
+                  <button id="groupAdd" type="button">Add</button>
                 </div>
               </div>
-              <label class="group-individual"><input id="groupIndividual" type="checkbox" /> Individual mark for this student</label>
+              <div class="group-table-wrap">
+                <table class="group-table" aria-label="Group members and assessment results">
+                  <thead>
+                    <tr><th scope="col">Name</th><th scope="col">ID</th><th scope="col">Score</th><th scope="col"><span class="sr-only">Remove</span></th></tr>
+                  </thead>
+                  <tbody id="groupMembers"></tbody>
+                </table>
+              </div>
             </section>
             <section class="late-panel print-remove" aria-labelledby="lateHeading">
               <div class="late-panel-heading">

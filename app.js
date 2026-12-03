@@ -1470,55 +1470,78 @@ document.querySelector("#assessmentType").addEventListener("change", (event) => 
   saveState();
   render();
 });
+// Group membership is a view of existing assessment results, not a separate
+// group-contribution calculation. Each member uses the same effective mark
+// and grade as the roster (including individual exceptions and late penalties).
 function renderGroupPanel(student, assessment) {
   const panel = document.querySelector("#groupPanel");
   panel.hidden = assessment.type !== "group";
   if (panel.hidden) return;
   const group = studentGroup(student, assessment);
-  document.querySelector("#groupStatus").textContent = group ? "Linked students share a group result" : "Not linked";
+  const members = group
+    ? group.memberIds.map((id) => state.students.find((s) => s.id === id)).filter(Boolean)
+    : [];
+  document.querySelector("#groupStatus").textContent = group
+    ? `${members.length} ${members.length === 1 ? "student" : "students"} linked · Shared rubric unless individually marked`
+    : "Not linked";
   document.querySelector("#groupIndividual").disabled = !group || isWithdrawn(student, assessment);
   document.querySelector("#groupIndividual").checked = individuallyMarked(student, assessment);
+
   const options = state.students.filter((s) => s.id !== student.id && !studentGroup(s, assessment) && !isWithdrawn(s, assessment));
   document.querySelector("#groupCandidates").innerHTML = options
     .map((s) => `<option value="${escapeHtml(s.studentId || s.name)}" label="${escapeHtml(s.name)}"></option>`)
     .join("");
-  const members = group
-    ? group.memberIds
-        .filter((id) => id !== student.id)
-        .map((id) => state.students.find((s) => s.id === id))
-        .filter(Boolean)
-    : [];
-  document.querySelector("#groupMembers").innerHTML = members.length
-    ? members
-        .map(
-          (s) =>
-            `<span class="group-member"><span class="group-member-name">${escapeHtml(s.name || s.studentId)}${(group.individualIds || []).includes(s.id) ? individualIndicator() : ""}</span><button type="button" class="group-unlink" data-id="${s.id}" title="Unlink student" aria-label="Unlink ${escapeHtml(s.name)}">×</button></span>`,
-        )
-        .join("")
-    : '<span class="section-note">None</span>';
   document.querySelector("#groupSearch").disabled = isWithdrawn(student, assessment);
   document.querySelector("#groupAdd").disabled = isWithdrawn(student, assessment);
-  document.querySelectorAll(".group-unlink").forEach((button) => {
-    button.disabled =
-      isWithdrawn(student, assessment) ||
-      isWithdrawn(
-        state.students.find((s) => s.id === button.dataset.id),
-        assessment,
-      );
+
+  const tableBody = document.querySelector("#groupMembers");
+  tableBody.innerHTML = members.length
+    ? members.map((member) => {
+        const withdrawn = isWithdrawn(member, assessment);
+        const complete = isComplete(member, assessment);
+        const penalty = complete ? latePenaltyInfo(member, assessment) : null;
+        const score = complete ? penalty.adjustedMark : null;
+        const grade = complete ? gradeForMark(score) : null;
+        const individual = individuallyMarked(member, assessment) ? individualIndicator() : "";
+        const scoreHtml = complete
+          ? `<span class="group-score-value">${markedValueHtml(score, hasOverride(member, assessment), penalty)}</span><span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`
+          : `<span class="group-score-pending">${withdrawn ? "Withdrawn" : "— · In progress"}</span>`;
+        const name = member.name || member.studentId || "Unnamed student";
+        const canUnlink = !isWithdrawn(student, assessment) && !withdrawn;
+        return `<tr class="${member.id === student.id ? "is-current" : ""}${withdrawn ? " is-withdrawn" : ""}">
+          <td><span class="group-name-line"><button type="button" class="group-student-select" data-id="${escapeHtml(member.id)}" aria-label="Open ${escapeHtml(name)} for marking" ${member.id === student.id ? 'aria-current="true"' : ""}>${escapeHtml(name)}</button>${individual}</span></td>
+          <td class="group-student-id">${escapeHtml(member.studentId || "—")}</td>
+          <td><span class="group-score">${scoreHtml}</span></td>
+          <td class="group-remove-cell"><button type="button" class="group-unlink" data-id="${escapeHtml(member.id)}" title="Remove ${escapeHtml(name)} from group" aria-label="Remove ${escapeHtml(name)} from group" ${canUnlink ? "" : "disabled"}>×</button></td>
+        </tr>`;
+      }).join("")
+    : '<tr><td colspan="4" class="group-empty">No students linked. Search above to create a group.</td></tr>';
+
+  tableBody.querySelectorAll(".group-student-select").forEach((button) => {
     button.addEventListener("click", () => {
-      if (isWithdrawn(student, assessment)) return;
+      if (button.dataset.id === state.selectedStudentId) return;
+      state.selectedStudentId = button.dataset.id;
+      saveState();
+      renderStudents();
+      renderMarking();
+    });
+  });
+  tableBody.querySelectorAll(".group-unlink").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.disabled || !group || isWithdrawn(student, assessment)) return;
       const id = button.dataset.id;
       const wasIndividual = (group.individualIds || []).includes(id);
+      // Preserve the departing member's group submission timestamp and marks.
       detachSubmission(id, assessment, group);
-      group.memberIds = group.memberIds.filter((v) => v !== id);
-      group.individualIds = (group.individualIds || []).filter((v) => v !== id);
-      // The departing student keeps their effective result as an independent record.
+      group.memberIds = group.memberIds.filter((memberId) => memberId !== id);
+      group.individualIds = (group.individualIds || []).filter((memberId) => memberId !== id);
       if (!wasIndividual) {
         assessment.marks[id] = { ...(group.marks || {}) };
         assessment.overrides ||= {};
         if (typeof group.override === "number") assessment.overrides[id] = group.override;
         else delete assessment.overrides[id];
       }
+      if (!group.memberIds.length) assessment.groups = (assessment.groups || []).filter((entry) => entry !== group);
       saveState();
       renderStudents();
       renderMarking();
@@ -1887,8 +1910,8 @@ function renderCohortPrint() {
   };
 
   if (all) {
-    // Each assessment occupies a single cell: adjusted mark, weighted contribution,
-    // and submission timing. Group cells use a compact percentage-point label.
+    // Each assessment cell shows its mark and contribution to the course
+    // total. This weighting is independent of group marking.
     const rows = state.students
       .map((st) => {
         const assessmentCells = assessments
@@ -1902,9 +1925,7 @@ function renderCohortPrint() {
             const timing = latenessText(st, a);
             const mark = ready ? markedValueHtml(score, hasOverride(st, a), penalty) : "—";
             const weightedContribution = ready ? formatMark((score * a.weight) / 100) : null;
-            const contributionText = a.type === "group" && studentGroup(st, a) && ready
-              ? `Contributes ${weightedContribution}% of group total`
-              : `Weight ${formatMark(a.weight)}%${ready ? ` · Contributes ${weightedContribution}` : ""}`;
+            const contributionText = `Weight ${formatMark(a.weight)}%${ready ? ` · Contributes ${weightedContribution} to course total` : ""}`;
             return `<td class="print-assessment-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}<small>${contributionText}</small>${printTiming(timing)}</td>`;
           })
           .join("");
