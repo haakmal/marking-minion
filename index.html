@@ -15,12 +15,13 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.7.1">v1.7.1</span>
+          <span class="version-label" aria-label="Version 1.7.2">v1.7.2</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
         <span class="progress-graded"><strong id="gradedCount">0</strong> graded</span>
         <span class="progress-pending"><strong id="pendingCount">0</strong> in progress</span>
+        <span class="progress-withdrawn" id="withdrawnProgress" hidden><strong id="withdrawnCount">0</strong> withdrawn</span>
       </div>
       <div class="header-actions">
         <button id="importBtn" type="button" aria-label="Import session">Import</button>
@@ -226,6 +227,10 @@
                     <input type="checkbox" id="studentElp" aria-label="Student has an Equitable Learning Plan" />
                     <span>ELP</span>
                   </label>
+                  <label id="studentWithdrawalControl" class="student-withdrawal-toggle" title="Applies from this assessment onward" hidden>
+                    <input type="checkbox" id="studentWithdrawal" aria-label="Student withdrawn from course from this assessment onward" />
+                    <span>Withdrawn</span>
+                  </label>
                   <button
                     id="studentNoteToggle"
                     class="student-note-trigger"
@@ -327,6 +332,7 @@
           </div>
           <div class="empty-state" id="markingEmpty">Add or select a student to begin marking.</div>
           <div hidden="" id="markingContent">
+            <p id="studentWithdrawalMessage" class="withdrawal-message print-remove" role="status" hidden></p>
             <section id="studentNotePanel" class="student-note-panel print-remove" aria-label="Student assessment note" hidden>
               <div id="studentNoteRead" class="student-note-read" hidden>
                 <div id="studentNoteText" class="student-note-text"></div>

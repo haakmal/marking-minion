@@ -155,7 +155,7 @@ function statusLabel(kind, text, description) {
   return `<span class="status-label status-label--${kind}" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}">${text}</span>`;
 }
 function individualIndicator() {
-  return statusLabel("individual", "IND", "Individually marked within a group");
+  return statusLabel("individual", "Individual", "Individually marked within a group");
 }
 function elpIndicator() {
   return statusLabel("elp", "ELP", "Equitable Learning Plan recorded");
@@ -169,7 +169,28 @@ function markedValueHtml(mark, overridden) {
 function studentMarks(student, assignment = currentAssignment()) {
   return effectiveMarks(student, assignment);
 }
+// Withdrawal is a student-level status effective from an assessment onward.
+// Earlier results remain intact; excluded records are preserved for restoration.
+function withdrawalIndex(student) {
+  if (!student?.withdrawnFromAssessmentId) return -1;
+  return state.assignments.findIndex((a) => a.id === student.withdrawnFromAssessmentId);
+}
+function hasWithdrawn(student) {
+  return withdrawalIndex(student) >= 0;
+}
+function isWithdrawn(student, assignment = currentAssignment()) {
+  const from = withdrawalIndex(student);
+  return from >= 0 && state.assignments.findIndex((a) => a.id === assignment.id) >= from;
+}
+function withdrawalAssessmentName(student) {
+  const from = withdrawalIndex(student);
+  return from < 0 ? "" : state.assignments[from].name || `Assessment ${from + 1}`;
+}
+function withdrawnIndicator() {
+  return statusLabel("withdrawn", "Withdrawn", "Student withdrew from course");
+}
 function isComplete(student, assignment = currentAssignment()) {
+  if (isWithdrawn(student, assignment)) return false;
   if (hasOverride(student, assignment)) return true;
   return (
     assignment.criteria.length > 0 &&
@@ -178,6 +199,7 @@ function isComplete(student, assignment = currentAssignment()) {
   );
 }
 function overallStudent(student) {
+  if (hasWithdrawn(student)) return { ready: false, mark: null, withdrawn: true };
   const ready = state.assignments.length && state.assignments.every((a) => isComplete(student, a));
   const total = state.assignments.reduce((n, a) => n + ((Number(a.weight) || 0) * calculateStudent(student, a)) / 100, 0);
   return { ready: !!ready && Math.abs(totalAssessmentWeight() - 100) < 0.000001, mark: Math.round(total * 100) / 100 };
@@ -364,7 +386,7 @@ function rosterAssessmentBreakdown(student) {
   return state.assignments
     .map((assessment, index) => {
       const label = `AT${index + 1}`;
-      const result = isComplete(student, assessment) ? formatMark(calculateStudent(student, assessment)) : "—";
+      const result = isWithdrawn(student, assessment) ? "Withdrawn" : isComplete(student, assessment) ? formatMark(calculateStudent(student, assessment)) : "—";
       return `${label} ${result}`;
     })
     .join(" · ");
@@ -388,6 +410,7 @@ function renderStudents() {
     if (query && !studentMatchesQuery(student, query)) return;
     visibleStudents++;
     const overall = rosterMode === "overall" ? overallStudent(student) : null;
+    const withdrawn = rosterMode === "overall" ? hasWithdrawn(student) : isWithdrawn(student, assignment);
     const completed = overall ? overall.ready : isComplete(student, assignment);
     const mark = completed ? (overall ? overall.mark : calculateStudent(student, assignment)) : null;
     const overridden = rosterMode === "overall" ? state.assignments.some((a) => hasOverride(student, a)) : hasOverride(student, assignment);
@@ -399,19 +422,23 @@ function renderStudents() {
       rosterMode === "overall" ? state.assignments.some((a) => individuallyMarked(student, a)) : individuallyMarked(student, assignment);
     const individualBadge = isIndividual ? individualIndicator() : "";
     const elpBadge = student.elp === true ? elpIndicator() : "";
+    const withdrawalBadge = hasWithdrawn(student)
+      ? statusLabel("withdrawn", "Withdrawn", `Student withdrew from ${withdrawalAssessmentName(student)} onward`)
+      : "";
     const noteBadge = (assignment.notes?.[student.id] || "").trim()
       ? '<span class="roster-note" title="Assessment note available" aria-label="Assessment note available"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M13 3v5h5"/><path d="m11 15 7-7 2 2-7 7-3 1z"/></svg></span>'
       : "";
-    const lateBadge = timing.startsWith("Late ") ? statusLabel("late", "Late", `${timing} after assessment deadline`) : "";
+    const lateBadge = !withdrawn && timing.startsWith("Late ") ? statusLabel("late", "Late", `${timing} after assessment deadline`) : "";
+    if (withdrawn) row.classList.add("is-withdrawn");
     if (student.id === state.selectedStudentId) {
       row.classList.add("active");
       row.setAttribute("aria-selected", "true");
     }
     row.innerHTML = `
-      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
+      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${withdrawalBadge}${noteBadge}${lateBadge}</span>${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
       <td>${escapeHtml(student.studentId || "—")}</td>
       <td class="numeric">${mark === null ? "—" : markedValueHtml(mark, overridden)}</td>
-      <td>${grade === null ? "—" : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`}</td>
+      <td>${withdrawn ? "—" : grade === null ? "—" : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`}</td>
       <td><div class="row-actions"><button type="button" class="remove-student danger" aria-label="Remove student" title="Remove student">×</button></div></td>
     `;
 
@@ -517,10 +544,18 @@ function renderMarking() {
   const assignment = currentAssignment();
   const student = currentStudent();
   updateCopyGradesAvailability(student, assignment);
+  const withdrawnControl = document.getElementById("studentWithdrawalControl");
+  withdrawnControl.hidden = !student;
+  document.getElementById("studentWithdrawal").checked = !!student && isWithdrawn(student, assignment);
+  const withdrawn = !!student && isWithdrawn(student, assignment);
+  document.querySelector(".marking-panel").classList.toggle("is-withdrawn", withdrawn);
+  const withdrawnNotice = document.getElementById("studentWithdrawalMessage");
+  withdrawnNotice.hidden = !withdrawn;
+  if (withdrawn) withdrawnNotice.textContent = `Student withdrew from course from ${withdrawalAssessmentName(student)} onward. This assessment is read-only; earlier results are retained.`;
   const elpControl = document.getElementById("studentElpControl");
   elpControl.hidden = !student;
   document.getElementById("studentElp").checked = student?.elp === true;
-  document.getElementById("workspaceOverrideBadge").hidden = !student || !hasOverride(student, assignment);
+  document.getElementById("workspaceOverrideBadge").hidden = !student || withdrawn || !hasOverride(student, assignment);
 
   if (!student) {
     els.markingTitle.textContent = "Select a student";
@@ -547,8 +582,8 @@ function renderMarking() {
   // analytics, print record or combined assessment result.
   const selectedCount = assignment.criteria.filter((c) => bandByKey(studentMarks(student, assignment)[c.id])).length;
   const hasCalculatedResult = hasOverride(student, assignment) || selectedCount > 0;
-  els.overallMark.textContent = hasCalculatedResult ? formatMark(mark) : "—";
-  els.overallGrade.textContent = completed
+  els.overallMark.textContent = withdrawn ? "—" : hasCalculatedResult ? formatMark(mark) : "—";
+  els.overallGrade.textContent = withdrawn ? "Withdrawn" : completed
     ? gradeForMark(mark)
     : hasCalculatedResult
       ? `${gradeForMark(mark)} · In progress`
@@ -570,7 +605,7 @@ function renderMarking() {
     const contribution = selectedBand ? (selectedBand.midpoint * (Number(criterion.weight) || 0)) / 100 : 0;
 
     const item = document.createElement("section");
-    item.className = "marking-item" + (hasOverride(student, assignment) ? " rubric-suspended" : "");
+    item.className = "marking-item" + (hasOverride(student, assignment) || withdrawn ? " rubric-suspended" : "");
     item.innerHTML = `
       <div class="marking-item-head">
         <div class="marking-item-title">${escapeHtml(criterion.title || "Untitled criterion")}</div>
@@ -591,10 +626,10 @@ function renderMarking() {
           <span class="band-midpoint">${band.midpoint}</span>
         </span>
       `;
-      option.querySelector("input").disabled = hasOverride(student, assignment);
+      option.querySelector("input").disabled = withdrawn || hasOverride(student, assignment);
       // Clicking the currently selected band clears it (radio inputs do not
       // normally fire change when clicked again). Preserve the other bands.
-      if (selected === band.key && !hasOverride(student, assignment)) {
+      if (selected === band.key && !withdrawn && !hasOverride(student, assignment)) {
         option.addEventListener("click", (event) => {
           event.preventDefault();
           setEffectiveBand(student, assignment, criterion.id, null);
@@ -604,6 +639,7 @@ function renderMarking() {
         });
       }
       option.querySelector("input").addEventListener("change", () => {
+        if (isWithdrawn(student, assignment)) return;
         setEffectiveBand(student, assignment, criterion.id, band.key);
         saveState();
         renderStudents();
@@ -703,6 +739,14 @@ els.deleteAssignmentBtn.addEventListener("click", () => {
   if (state.assignments.length <= 1) return;
   const assignment = currentAssignment();
   if (!confirm(`Delete “${assignment.name || "Untitled assessment"}” and its marks? Class students will be retained.`)) return;
+  const index = state.assignments.findIndex((a) => a.id === assignment.id);
+  const successor = state.assignments[index + 1]?.id || null;
+  for (const student of state.students) {
+    if (student.withdrawnFromAssessmentId === assignment.id) {
+      if (successor) student.withdrawnFromAssessmentId = successor;
+      else delete student.withdrawnFromAssessmentId;
+    }
+  }
   state.assignments = state.assignments.filter((a) => a.id !== assignment.id);
   state.selectedAssignmentId = state.assignments[0].id;
   saveState();
@@ -714,6 +758,32 @@ els.addCriterionBtn.addEventListener("click", () => {
   assignment.criteria.push({ id: uid(), title: `Criterion ${assignment.criteria.length + 1}`, weight: 0 });
   saveState();
   renderCriteria();
+});
+
+// Withdrawal takes effect from the selected assessment onward, never retroactively.
+// Stored rubric, notes, group links and overrides are not deleted.
+document.getElementById("studentWithdrawal").addEventListener("change", (event) => {
+  const student = currentStudent();
+  const assessment = currentAssignment();
+  if (!student || !assessment) return;
+  if (event.target.checked) {
+    const message = `Mark this student as withdrawn from ${assessment.name || "this assessment"} onward? Their earlier marks remain visible. Affected records will be excluded from calculations and locked, but retained if withdrawal is reversed.`;
+    if (!confirm(message)) {
+      event.target.checked = isWithdrawn(student, assessment);
+      return;
+    }
+    student.withdrawnFromAssessmentId = assessment.id;
+  } else {
+    if (!hasWithdrawn(student)) return;
+    if (!confirm(`Restore this student's marking access from ${withdrawalAssessmentName(student)} onward? Saved assessment records will become available again.`)) {
+      event.target.checked = true;
+      return;
+    }
+    delete student.withdrawnFromAssessmentId;
+  }
+  noteViewMode = "closed";
+  saveState();
+  render();
 });
 
 // ELP is a class-level student reference only, not an assessment or marking rule.
@@ -888,11 +958,16 @@ function renderAnalytics() {
   const candidates = isOverall ? state.students.filter((s) => overallStudent(s).ready) : complete;
   const marks = candidates.map((s) => (isOverall ? overallStudent(s).mark : calculateStudent(s, a)));
   const n = marks.length;
+  const active = state.students.filter((student) => isOverall ? !hasWithdrawn(student) : !isWithdrawn(student, a)).length;
+  const withdrawnCount = state.students.length - state.students.filter((student) => !isWithdrawn(student, a)).length;
   document.querySelector("#gradedCount").textContent = String(complete.length);
-  document.querySelector("#pendingCount").textContent = String(state.students.length - complete.length);
+  document.querySelector("#pendingCount").textContent = String(state.students.length - withdrawnCount - complete.length);
+  const withdrawalProgress = document.getElementById("withdrawnProgress");
+  withdrawalProgress.hidden = withdrawnCount === 0;
+  document.getElementById("withdrawnCount").textContent = String(withdrawnCount);
   const { mean, median, sd } = n ? statsOf(marks) : { mean: 0, median: 0, sd: 0 };
   statsGrid.innerHTML = [
-    ["Marked", `${n} / ${state.students.length}`],
+    ["Marked", `${n} / ${active}`],
     ["Mean", n ? formatMark(mean) : "—"],
     ["Median", n ? formatMark(median) : "—"],
     ["Std. deviation", n ? formatMark(sd) : "—"],
@@ -904,8 +979,9 @@ function renderAnalytics() {
   distributionBtn.setAttribute("aria-pressed", String(analyticsView === "distribution"));
   curveBtn.setAttribute("aria-pressed", String(analyticsView === "curve"));
   analyticsNote.textContent = n
-    ? `Based on ${n} ${isOverall ? "fully graded class" : "graded"} ${n === 1 ? "student" : "students"}. ${state.students.length - n} incomplete ${state.students.length - n === 1 ? "record is" : "records are"} excluded. ${analyticsView === "curve" ? "The curve is a normal-distribution reference fitted to this cohort, not a grading target." : "Bars show observed marks in 10-point intervals."}`
+    ? `Based on ${n} ${isOverall ? "fully graded class" : "graded"} ${n === 1 ? "student" : "students"}. ${active - n} incomplete ${active - n === 1 ? "record is" : "records are"} excluded. ${analyticsView === "curve" ? "The curve is a normal-distribution reference fitted to this cohort, not a grading target." : "Bars show observed marks in 10-point intervals."}`
     : "No final marks yet. Complete every rubric criterion or enter a manual final assessment mark.";
+  if (active !== state.students.length) analyticsNote.textContent += ` ${state.students.length - active} withdrawn ${state.students.length - active === 1 ? "record is" : "records are"} excluded.`;
   const grades = ["FL", "PS", "CR", "DN", "HD"];
   gradeCounts.innerHTML = grades
     .map(
@@ -1091,6 +1167,12 @@ function validateImportedState(data) {
       for (const [cid, band] of Object.entries(marks)) if (!cids.has(cid) || !bandByKey(band)) throw new Error("Invalid band selection.");
     }
   }
+  for (const student of upgraded.students) {
+    if (student.withdrawnFromAssessmentId !== undefined &&
+        (typeof student.withdrawnFromAssessmentId !== "string" || !assignmentIds.has(student.withdrawnFromAssessmentId))) {
+      throw new Error("Invalid student withdrawal assessment.");
+    }
+  }
   if (!assignmentIds.has(upgraded.selectedAssignmentId)) upgraded.selectedAssignmentId = upgraded.assignments[0].id;
   if (!ids.has(upgraded.selectedStudentId)) upgraded.selectedStudentId = upgraded.students[0]?.id || null;
   return upgraded;
@@ -1187,9 +1269,9 @@ function renderGroupPanel(student, assessment) {
   if (panel.hidden) return;
   const group = studentGroup(student, assessment);
   document.querySelector("#groupStatus").textContent = group ? "Linked students share a group result" : "Not linked";
-  document.querySelector("#groupIndividual").disabled = !group;
+  document.querySelector("#groupIndividual").disabled = !group || isWithdrawn(student, assessment);
   document.querySelector("#groupIndividual").checked = individuallyMarked(student, assessment);
-  const options = state.students.filter((s) => s.id !== student.id && !studentGroup(s, assessment));
+  const options = state.students.filter((s) => s.id !== student.id && !studentGroup(s, assessment) && !isWithdrawn(s, assessment));
   document.querySelector("#groupCandidates").innerHTML = options
     .map((s) => `<option value="${escapeHtml(s.studentId || s.name)}" label="${escapeHtml(s.name)}"></option>`)
     .join("");
@@ -1207,8 +1289,12 @@ function renderGroupPanel(student, assessment) {
         )
         .join("")
     : '<span class="section-note">None</span>';
-  document.querySelectorAll(".group-unlink").forEach((button) =>
+  document.querySelector("#groupSearch").disabled = isWithdrawn(student, assessment);
+  document.querySelector("#groupAdd").disabled = isWithdrawn(student, assessment);
+  document.querySelectorAll(".group-unlink").forEach((button) => {
+    button.disabled = isWithdrawn(student, assessment) || isWithdrawn(state.students.find((s) => s.id === button.dataset.id), assessment);
     button.addEventListener("click", () => {
+      if (isWithdrawn(student, assessment)) return;
       const id = button.dataset.id;
       const wasIndividual = (group.individualIds || []).includes(id);
       detachSubmission(id, assessment, group);
@@ -1224,20 +1310,20 @@ function renderGroupPanel(student, assessment) {
       saveState();
       renderStudents();
       renderMarking();
-    }),
-  );
+    });
+  });
 }
 document.querySelector("#groupAdd").addEventListener("click", () => {
   const student = currentStudent(),
     assessment = currentAssignment();
-  if (!student || assessment.type !== "group") return;
+  if (!student || assessment.type !== "group" || isWithdrawn(student, assessment)) return;
   const input = document.querySelector("#groupSearch");
   const query = searchNormalise(input.value);
   if (!query) {
     input.focus();
     return;
   }
-  const choices = state.students.filter((s) => s.id !== student.id && !studentGroup(s, assessment));
+  const choices = state.students.filter((s) => s.id !== student.id && !studentGroup(s, assessment) && !isWithdrawn(s, assessment));
   const exact = choices.filter((s) => searchNormalise(s.studentId) === query || searchNormalise(s.name) === query);
   const matches = exact.length ? exact : choices.filter((s) => studentMatchesQuery(s, input.value));
   if (matches.length !== 1) {
@@ -1267,7 +1353,7 @@ document.querySelector("#groupIndividual").addEventListener("change", (event) =>
   const student = currentStudent(),
     assessment = currentAssignment(),
     group = studentGroup(student, assessment);
-  if (!student || !group) return;
+  if (!student || !group || isWithdrawn(student, assessment)) return;
   group.individualIds ||= [];
   if (event.target.checked) {
     assessment.marks[student.id] = { ...(group.marks || {}) };
@@ -1298,16 +1384,17 @@ function renderPriorMarks(student) {
   const items = state.assignments
     .filter((a) => a.id !== current.id)
     .map((a) => {
+      const withdrawn = isWithdrawn(student, a);
       const done = isComplete(student, a);
       const score = done ? calculateStudent(student, a) : null;
-      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${done ? `${markedValueHtml(score, hasOverride(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
+      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${withdrawn ? "Withdrawn" : done ? `${markedValueHtml(score, hasOverride(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
     });
   const total = overallStudent(student);
   document.querySelector("#priorMarks").innerHTML = items.length
     ? `<div class="prior-title">Other assessments</div>${items.join("")}${
         total.ready
           ? `<div class="prior-total">Class result <strong>${formatMark(total.mark)} / 100 · ${gradeForMark(total.mark)}</strong></div>`
-          : ""
+          : total.withdrawn ? `<div class="prior-total">Class result <strong>Withdrawn</strong></div>` : ""
       }`
     : "";
 }
@@ -1316,7 +1403,7 @@ function analyticsScope() {
 }
 function updateOverrideControls(student, assignment) {
   const active = hasOverride(student, assignment);
-  document.getElementById("overrideControls").hidden = false;
+  document.getElementById("overrideControls").hidden = isWithdrawn(student, assignment);
   document.getElementById("editFinalMark").hidden = active;
   document.getElementById("resetFinalMark").hidden = !active;
   closeInlineMarkEditor();
@@ -1332,7 +1419,7 @@ function closeInlineMarkEditor() {
 }
 function openInlineMarkEditor() {
   const student = currentStudent();
-  if (!student) return;
+  if (!student || isWithdrawn(student)) return;
   const input = document.getElementById("manualMarkInput");
   input.value = isComplete(student) ? String(calculateStudent(student)) : "";
   input.setCustomValidity("");
@@ -1357,7 +1444,7 @@ function saveInlineMarkEditor() {
   input.setCustomValidity("");
   const student = currentStudent(),
     assessment = currentAssignment();
-  if (!student || !assessment) return false;
+  if (!student || !assessment || isWithdrawn(student, assessment)) return false;
   const enteredMark = Math.round((value + Number.EPSILON) * 100) / 100;
   // An unchanged rubric result is not a manual override. Compare against the
   // saved criterion selections, independently of any existing override.
@@ -1407,7 +1494,7 @@ document.getElementById("manualMarkInput").addEventListener("blur", (event) => {
 document.getElementById("resetFinalMark").addEventListener("click", () => {
   const student = currentStudent(),
     assessment = currentAssignment();
-  if (!student) return;
+  if (!student || isWithdrawn(student, assessment)) return;
   setEffectiveOverride(student, assessment, null);
   saveState();
   renderStudents();
@@ -1474,6 +1561,7 @@ function renderLateness(student, assignment) {
   document.getElementById("lateDeadline").value = validLocalDateTime(assignment.deadline || "") ? assignment.deadline || "" : "";
   const submitted = effectiveSubmission(student, assignment);
   document.getElementById("lateSubmitted").value = validLocalDateTime(submitted) ? submitted : "";
+  document.getElementById("lateSubmitted").disabled = isWithdrawn(student, assignment);
   document.getElementById("lateResult").textContent = latenessText(student, assignment);
 }
 for (const [field, shared] of [
@@ -1483,7 +1571,7 @@ for (const [field, shared] of [
   document.getElementById(field).addEventListener("change", (event) => {
     const student = currentStudent(),
       assignment = currentAssignment();
-    if (!assignment || (!shared && !student)) return;
+    if (!assignment || (!shared && !student) || (!shared && isWithdrawn(student, assignment))) return;
     const value = event.target.value;
     if (!validLocalDateTime(value)) return;
     if (shared) assignment.deadline = value;
@@ -1501,10 +1589,11 @@ for (const [field, shared] of [
 function printableMarkDistribution(assessment, allAssessments) {
   const completed = state.students.filter((student) => (allAssessments ? overallStudent(student).ready : isComplete(student, assessment)));
   const marks = completed.map((student) => (allAssessments ? overallStudent(student).mark : calculateStudent(student, assessment)));
+  const activeCount = state.students.filter((student) => allAssessments ? !hasWithdrawn(student) : !isWithdrawn(student, assessment)).length;
   const title = allAssessments ? "Overall class grade distribution" : `${assessment.name || "Assessment"} — mark distribution`;
   const summary = marks.length ? statsOf(marks) : null;
   const description = summary
-    ? `${marks.length} of ${state.students.length} students graded · Mean ${formatMark(summary.mean)} · Median ${formatMark(summary.median)} · SD ${formatMark(summary.sd)}`
+    ? `${marks.length} of ${activeCount} active students graded · Mean ${formatMark(summary.mean)} · Median ${formatMark(summary.median)} · SD ${formatMark(summary.sd)}`
     : `No complete ${allAssessments ? "overall results" : "assessment marks"} available to plot.`;
   const note =
     summary && summary.sd > 0
@@ -1521,8 +1610,8 @@ function renderCohortPrint() {
   const assessment = assessments.find((a) => a.id === scope) || currentAssignment();
   const el = document.getElementById("cohortPrint");
   const heading = `<h1>${all ? "Class marking summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")}${state.classPeriod ? ` · ${escapeHtml(state.classPeriod)}` : ""} · ${escapeHtml(String(state.classYear || new Date().getFullYear()))} · ${state.students.length} students · Printed ${new Date().toLocaleString("en-AU")}</p>${PRINT_ADVISORY}`;
-  // ELP and IND belong beside the name; OVR belongs only beside an overridden mark.
-  const studentCells = (st, printedAssessment = null) => {
+  // ELP and Individual belong beside the name; OVR belongs only beside an overridden mark.
+  const studentCells = (st, printedAssessment = null, withdrawn = false) => {
     const memberships = printedAssessment ? [printedAssessment] : assessments.filter((a) => a.type === "group" && studentGroup(st, a));
     const otherNames = [];
     for (const a of memberships) {
@@ -1534,10 +1623,11 @@ function renderCohortPrint() {
         if (other && !otherNames.includes(other.name || other.studentId)) otherNames.push(other.name || other.studentId);
       }
     }
-    const individually = memberships.some((a) => individuallyMarked(st, a));
+    const individually = memberships.some((a) => !isWithdrawn(st, a) && individuallyMarked(st, a));
     const note = otherNames.length ? `<small class="print-group-note">Grouped with ${escapeHtml(otherNames.join(", "))}</small>` : "";
     const indicators = `${individually ? individualIndicator() : ""}${st.elp === true ? elpIndicator() : ""}`;
-    return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
+    const withdrawalNote = withdrawn ? '<small class="print-withdrawn-note">Student withdrew from course</small>' : "";
+    return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${withdrawalNote}${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
   };
   const gradeCell = (grade, late = "") =>
     `<td class="print-grade-cell"><span class="print-grade-main">${grade}</span>${late ? `<small class="print-late">${escapeHtml(late)}</small>` : ""}</td>`;
@@ -1564,6 +1654,9 @@ function renderCohortPrint() {
       .map((st) => {
         const assessmentCells = assessments
           .map((a) => {
+            if (isWithdrawn(st, a)) {
+              return '<td class="print-assessment-cell print-withdrawn-cell"><strong>—</strong><small class="print-withdrawn-note">Student withdrew from course</small></td>';
+            }
             const ready = isComplete(st, a);
             const score = ready ? calculateStudent(st, a) : null;
             const timing = latenessText(st, a);
@@ -1573,15 +1666,19 @@ function renderCohortPrint() {
           .join("");
         const result = overallStudent(st);
         const overall = result.ready ? formatMark(result.mark) : "—";
-        const grade = result.ready ? gradeForMark(result.mark) : "—";
+        const grade = result.withdrawn ? "Withdrawn" : result.ready ? gradeForMark(result.mark) : "—";
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong></td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. OVR indicates a manual assessment-mark override; IND indicates individual marking within a group. ELP identifies a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath names. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. OVR indicates a manual assessment-mark override; Individual indicates separate marking within a group. ELP identifies a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath names. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
       .map((st) => {
+        if (isWithdrawn(st, assessment)) {
+          const blanks = criteria.map(() => '<td class="print-withdrawn-cell">—</td>').join("");
+          return `<tr class="print-withdrawn-row">${studentCells(st, assessment, true)}${blanks}<td class="print-withdrawn-cell">—</td>${gradeCell("Withdrawn")}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
+        }
         const ready = isComplete(st, assessment);
         const score = ready ? calculateStudent(st, assessment) : null;
         const criterionCells = criteria
@@ -1598,7 +1695,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong></td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. OVR identifies a manually overridden assessment mark; rubric selections are retained for reference only. IND identifies an individual result within a group. ELP indicates a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath student names. Lateness is informational and does not affect the mark. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. OVR identifies a manually overridden assessment mark; rubric selections are retained for reference only. Individual identifies separate marking within a group. ELP indicates a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath student names. Lateness is informational and does not affect the mark. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 window.addEventListener("beforeprint", renderCohortPrint);
@@ -1781,10 +1878,13 @@ function renderStudentNote(student, assessment) {
     return;
   }
   const note = assessment.notes?.[student.id] || "";
+  const locked = isWithdrawn(student, assessment);
   const exists = !!note.trim();
   toggle.classList.toggle("has-note", exists);
-  if (noteViewMode === "read" && !exists) noteViewMode = "edit";
+  if (locked && noteViewMode === "edit") noteViewMode = exists ? "read" : "closed";
+  if (noteViewMode === "read" && !exists) noteViewMode = locked ? "closed" : "edit";
   const open = noteViewMode !== "closed";
+  toggle.disabled = locked && !exists;
   panel.hidden = !open;
   read.hidden = noteViewMode !== "read";
   form.hidden = noteViewMode !== "edit";
@@ -1794,17 +1894,18 @@ function renderStudentNote(student, assessment) {
   toggle.title = label;
   toggle.setAttribute("aria-label", label);
   document.getElementById("studentNoteToggleText").textContent = label;
-  edit.hidden = !open;
+  edit.hidden = !open || locked;
   edit.textContent = noteViewMode === "edit" ? "✓" : "✎";
   edit.title = noteViewMode === "edit" ? "Save Note" : "Edit Note";
   edit.setAttribute("aria-label", edit.title);
-  remove.hidden = !open || !exists;
+  remove.hidden = !open || !exists || locked;
   document.getElementById("studentNoteText").textContent = note;
 }
 function showStudentNote(mode) {
   const student = currentStudent();
   if (!student) return;
   const assessment = currentAssignment();
+  if (isWithdrawn(student, assessment) && mode === "edit") return;
   const note = assessment.notes?.[student.id] || "";
   noteViewMode = mode;
   if (mode === "edit") document.getElementById("studentNoteInput").value = note;
@@ -1838,6 +1939,7 @@ document.getElementById("studentNoteForm").addEventListener("submit", (event) =>
   const student = currentStudent();
   if (!student) return;
   const assessment = currentAssignment();
+  if (isWithdrawn(student, assessment)) return;
   const value = document.getElementById("studentNoteInput").value.trim();
   if (value.length > 100000) {
     alert("Please keep assessment notes below 100,000 characters.");
@@ -1853,7 +1955,7 @@ document.getElementById("studentNoteForm").addEventListener("submit", (event) =>
 });
 document.getElementById("studentNoteRemove").addEventListener("click", () => {
   const student = currentStudent();
-  if (!student) return;
+  if (!student || isWithdrawn(student)) return;
   if (!confirm("Remove this student’s note for the current assessment? This cannot be undone.")) return;
   const assessment = currentAssignment();
   if (assessment.notes) delete assessment.notes[student.id];
@@ -1875,7 +1977,7 @@ const copyRubricGradesStatus = document.getElementById("copyRubricGradesStatus")
 function updateCopyGradesAvailability(student, assessment) {
   const button = document.getElementById("copyRubricGrades");
   if (!button) return;
-  button.disabled = !student || !assessment?.criteria?.length;
+  button.disabled = !student || !assessment?.criteria?.length || isWithdrawn(student, assessment);
   document.getElementById("copyRubricGradesText").textContent = "Copy grades";
   document.getElementById("copyRubricGradesStatus").textContent = "";
 }
@@ -1924,7 +2026,7 @@ async function writeGradesClipboard(value) {
 copyRubricGradesButton.addEventListener("click", async () => {
   const student = currentStudent();
   const assessment = currentAssignment();
-  if (!student || !assessment?.criteria?.length) return;
+  if (!student || !assessment?.criteria?.length || isWithdrawn(student, assessment)) return;
   const markdown = formatCopiedRubricGrades(student, assessment);
   copyRubricGradesButton.disabled = true;
   try {
@@ -1942,5 +2044,5 @@ copyRubricGradesButton.addEventListener("click", async () => {
 
 function updateCopyGradesAvailabilityState() {
   const student = currentStudent();
-  copyRubricGradesButton.disabled = !student || !currentAssignment()?.criteria?.length;
+  copyRubricGradesButton.disabled = !student || !currentAssignment()?.criteria?.length || isWithdrawn(student);
 }

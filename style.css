@@ -3768,3 +3768,86 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .print-register-table .mark-with-status { gap: 2px; }
   .print-register-table .mark-with-status .status-label { font-size: 6pt; padding: 0 2px; }
 }
+
+/* v1.7.2 - withdrawal is an administrative state, not a grade. */
+.status-label--individual { font-size: 0.63rem; }
+.status-label--withdrawn {
+  --status-bg: #f1f1f1;
+  --status-border: #b9b9b9;
+}
+.marking-progress > span[hidden] { display: none !important; }
+.marking-progress .progress-withdrawn { background: #f1f1f1; }
+.student-note-toolbar .student-withdrawal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  margin-right: 5px;
+  border-right: 1px solid var(--line);
+  min-height: var(--ui-icon-size, 30px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.student-note-toolbar .student-withdrawal-toggle[hidden] { display: none !important; }
+.student-note-toolbar .student-withdrawal-toggle input {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: #333;
+}
+.student-note-toolbar .student-withdrawal-toggle > span {
+  display: inline;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--ui-text-small);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.withdrawal-message {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  background: #f5f5f5;
+  color: #333;
+  font-size: var(--ui-text-small);
+  line-height: 1.4;
+}
+.withdrawal-message[hidden] { display: none !important; }
+.marking-panel.is-withdrawn .marking-criteria,
+.marking-panel.is-withdrawn .group-panel,
+.marking-panel.is-withdrawn .late-panel { opacity: 0.52; }
+.marking-panel.is-withdrawn .overall-mark {
+  font-size: 1.2rem;
+  letter-spacing: 0;
+}
+.roster-column .student-table tr.is-withdrawn td { background: #f3f3f3; color: #666; }
+.roster-column .student-table tr.is-withdrawn .roster-student-name { text-decoration: line-through; }
+.roster-column .student-table tr.is-withdrawn.active td { background: #e9e9e9; }
+.roster-column .student-table tr.is-withdrawn:hover td { background: #e7e7e7; }
+@media print {
+  .print-register-table .print-name-line { align-items: center; }
+  .print-register-table .print-name-text { line-height: 1.25; }
+  .print-register-table .status-label {
+    background: transparent !important;
+    border: 1px solid #999;
+    color: #111;
+    line-height: 1.3;
+    padding: 0 3px;
+  }
+  .print-register-table .print-withdrawn-row td,
+  .print-register-table .print-withdrawn-cell { background: #f4f4f4 !important; color: #666; }
+  .print-register-table .print-withdrawn-row .print-name-text { text-decoration: line-through; }
+  .print-register-table .print-withdrawn-note {
+    display: block;
+    margin-top: 3px;
+    font-size: 6.7pt;
+    line-height: 1.3;
+    font-weight: 400;
+    white-space: normal;
+    color: #555;
+  }
+}
