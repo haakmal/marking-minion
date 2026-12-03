@@ -3961,10 +3961,11 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 }
 
 
-/* v1.7.5 — grow the desktop roster alongside expanded workspace analytics. */
+/* v1.7.6 — use the workspace/viewport height as a ceiling, not a forced height.
+   Short rosters end at their final row; longer rosters scroll within this limit. */
 @media screen and (min-width: 1121px) {
   .roster-column .student-table-wrap {
-    height: var(--roster-scroll-height, 42dvh);
-    max-height: none;
+    height: auto;
+    max-height: var(--roster-scroll-height, 42dvh);
   }
 }
