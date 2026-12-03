@@ -149,20 +149,35 @@ function manualMark(student, assignment = currentAssignment()) {
 function hasOverride(student, assignment = currentAssignment()) {
   return manualMark(student, assignment) !== null;
 }
-// Shared, text-based indicators replace the ambiguous * and † superscripts.
-// These are presentation helpers only; they never change the stored mark.
+// One legend for the roster, marking workspace and printed records.
+// These codes describe existing data; they do not affect any calculation.
+const INDICATOR_KEY = [
+  { kind: "individual", code: "IM", meaning: "Individual Mark" },
+  { kind: "override", code: "OV", meaning: "Overridden" },
+  { kind: "late", code: "LT", meaning: "Late Submission" },
+  { kind: "elp", code: "EP", meaning: "Equitable Learning Plan" },
+];
 function statusLabel(kind, text, description) {
-  return `<span class="status-label status-label--${kind}" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}">${text}</span>`;
+  return `<span class="status-label status-label--${kind}" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}">${escapeHtml(text)}</span>`;
+}
+function indicator(kind, description) {
+  const item = INDICATOR_KEY.find((entry) => entry.kind === kind);
+  return item ? statusLabel(kind, item.code, description || item.meaning) : "";
+}
+function indicatorKeyHtml(print = false) {
+  return `<div class="indicator-key ${print ? "print-indicator-key" : "roster-indicator-key"}" aria-label="Indicator key"><strong class="indicator-key-heading">Key</strong>${INDICATOR_KEY.map((item) => `<span class="indicator-key-item"><span class="status-label status-label--${item.kind}" aria-hidden="true">${item.code}</span><span>${escapeHtml(item.meaning)}</span></span>`).join("")}</div>`;
 }
 function individualIndicator() {
-  return statusLabel("individual", "Individual", "Individually marked within a group");
+  return indicator("individual", "Individually marked within a group");
 }
 function elpIndicator() {
-  return statusLabel("elp", "ELP", "Equitable Learning Plan recorded");
+  return indicator("elp", "Equitable Learning Plan recorded");
 }
 function overrideIndicator() {
-  return statusLabel("override", "OVR", "Manually overridden assessment mark");
+  return indicator("override", "Manually overridden assessment mark");
 }
+// Render the static roster legend once, independently of student or assessment state.
+document.getElementById("rosterIndicatorKey").innerHTML = indicatorKeyHtml();
 function markedValueHtml(mark, overridden) {
   return `<span class="mark-with-status"><span>${formatMark(mark)}</span>${overridden ? overrideIndicator() : ""}</span>`;
 }
@@ -185,9 +200,6 @@ function isWithdrawn(student, assignment = currentAssignment()) {
 function withdrawalAssessmentName(student) {
   const from = withdrawalIndex(student);
   return from < 0 ? "" : state.assignments[from].name || `Assessment ${from + 1}`;
-}
-function withdrawnIndicator() {
-  return statusLabel("withdrawn", "Withdrawn", "Student withdrew from course");
 }
 function isComplete(student, assignment = currentAssignment()) {
   if (isWithdrawn(student, assignment)) return false;
@@ -419,23 +431,26 @@ function renderStudents() {
     const grade = mark === null ? null : gradeForMark(mark);
     const timing = latenessText(student, assignment);
     const isIndividual =
-      rosterMode === "overall" ? state.assignments.some((a) => individuallyMarked(student, a)) : individuallyMarked(student, assignment);
+      rosterMode === "overall"
+        ? state.assignments.some((a) => !isWithdrawn(student, a) && individuallyMarked(student, a))
+        : !withdrawn && individuallyMarked(student, assignment);
     const individualBadge = isIndividual ? individualIndicator() : "";
     const elpBadge = student.elp === true ? elpIndicator() : "";
-    const withdrawalBadge = hasWithdrawn(student)
-      ? statusLabel("withdrawn", "Withdrawn", `Student withdrew from ${withdrawalAssessmentName(student)} onward`)
+    // Withdrawal remains explicit text, not a fifth abbreviated badge.
+    const withdrawalNote = hasWithdrawn(student)
+      ? `<span class="roster-withdrawal-note" title="Student withdrew from ${escapeHtml(withdrawalAssessmentName(student))} onward">Withdrawn from ${escapeHtml(withdrawalAssessmentName(student))}</span>`
       : "";
     const noteBadge = (assignment.notes?.[student.id] || "").trim()
       ? '<span class="roster-note" title="Assessment note available" aria-label="Assessment note available"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M13 3v5h5"/><path d="m11 15 7-7 2 2-7 7-3 1z"/></svg></span>'
       : "";
-    const lateBadge = !withdrawn && timing.startsWith("Late ") ? statusLabel("late", "Late", `${timing} after assessment deadline`) : "";
+    const lateBadge = !withdrawn && timing.startsWith("Late ") ? indicator("late", `${timing} after assessment deadline`) : "";
     if (withdrawn) row.classList.add("is-withdrawn");
     if (student.id === state.selectedStudentId) {
       row.classList.add("active");
       row.setAttribute("aria-selected", "true");
     }
     row.innerHTML = `
-      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${withdrawalBadge}${noteBadge}${lateBadge}</span>${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
+      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${withdrawalNote}${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
       <td>${escapeHtml(student.studentId || "—")}</td>
       <td class="numeric">${mark === null ? "—" : markedValueHtml(mark, overridden)}</td>
       <td>${withdrawn ? "—" : grade === null ? "—" : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`}</td>
@@ -1610,7 +1625,8 @@ function renderCohortPrint() {
   const assessment = assessments.find((a) => a.id === scope) || currentAssignment();
   const el = document.getElementById("cohortPrint");
   const heading = `<h1>${all ? "Class marking summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")}${state.classPeriod ? ` · ${escapeHtml(state.classPeriod)}` : ""} · ${escapeHtml(String(state.classYear || new Date().getFullYear()))} · ${state.students.length} students · Printed ${new Date().toLocaleString("en-AU")}</p>${PRINT_ADVISORY}`;
-  // ELP and Individual belong beside the name; OVR belongs only beside an overridden mark.
+  const printKey = indicatorKeyHtml(true);
+  // IM and EP belong beside the name; OV belongs only beside an overridden mark.
   const studentCells = (st, printedAssessment = null, withdrawn = false) => {
     const memberships = printedAssessment ? [printedAssessment] : assessments.filter((a) => a.type === "group" && studentGroup(st, a));
     const otherNames = [];
@@ -1629,8 +1645,14 @@ function renderCohortPrint() {
     const withdrawalNote = withdrawn ? '<small class="print-withdrawn-note">Student withdrew from course</small>' : "";
     return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${withdrawalNote}${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
   };
+  // Keep the duration while replacing the word "Late" with the shared LT marker.
+  const printTiming = (timing) => {
+    if (!timing || timing === "—") return "";
+    if (!timing.startsWith("Late ")) return `<small class="print-late">${escapeHtml(timing)}</small>`;
+    return `<small class="print-late">${indicator("late", "Late submission")} <span class="print-late-duration">${escapeHtml(timing.slice(5))}</span></small>`;
+  };
   const gradeCell = (grade, late = "") =>
-    `<td class="print-grade-cell"><span class="print-grade-main">${grade}</span>${late ? `<small class="print-late">${escapeHtml(late)}</small>` : ""}</td>`;
+    `<td class="print-grade-cell"><span class="print-grade-main">${grade}</span>${printTiming(late)}</td>`;
   // Separate table rows keep long feedback out of the name cell and preserve alignment.
   const studentNoteRow = (st, relevantAssessments, columnCount) => {
     const notes = relevantAssessments.flatMap((a) => {
@@ -1661,7 +1683,7 @@ function renderCohortPrint() {
             const score = ready ? calculateStudent(st, a) : null;
             const timing = latenessText(st, a);
             const mark = ready ? markedValueHtml(score, hasOverride(st, a)) : "—";
-            return `<td class="print-assessment-cell"><strong>${mark}</strong><small>Weight ${formatMark(a.weight)}%${ready ? ` · contributes ${formatMark((score * a.weight) / 100)}` : ""}</small>${timing !== "—" ? `<small class="print-late">${escapeHtml(timing)}</small>` : ""}</td>`;
+            return `<td class="print-assessment-cell"><strong>${mark}</strong><small>Weight ${formatMark(a.weight)}%${ready ? ` · contributes ${formatMark((score * a.weight) / 100)}` : ""}</small>${printTiming(timing)}</td>`;
           })
           .join("");
         const result = overallStudent(st);
@@ -1670,7 +1692,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong></td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. OVR indicates a manual assessment-mark override; Individual indicates separate marking within a group. ELP identifies a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath names. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>${printKey}<p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -1695,7 +1717,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong></td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. OVR identifies a manually overridden assessment mark; rubric selections are retained for reference only. Individual identifies separate marking within a group. ELP indicates a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath student names. Lateness is informational and does not affect the mark. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>${printKey}<p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational and does not affect the mark. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 window.addEventListener("beforeprint", renderCohortPrint);

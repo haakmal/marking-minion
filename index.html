@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.7.2">v1.7.2</span>
+          <span class="version-label" aria-label="Version 1.7.3">v1.7.3</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -194,6 +194,7 @@
               <tbody id="studentTableBody"></tbody>
             </table>
           </div>
+          <div id="rosterIndicatorKey" class="indicator-key roster-indicator-key" aria-label="Roster indicator key"></div>
         </section>
       </aside>
       <div class="workspace-column">
@@ -223,9 +224,9 @@
               <div class="marking-student-heading">
                 <h2 id="markingTitle">Select a student</h2>
                 <div class="student-note-toolbar print-remove">
-                  <label id="studentElpControl" class="student-elp-toggle" title="Reference only. Does not apply marking adjustments." hidden>
+                  <label id="studentElpControl" class="student-elp-toggle" title="Equitable Learning Plan: reference only; no marking adjustments applied." hidden>
                     <input type="checkbox" id="studentElp" aria-label="Student has an Equitable Learning Plan" />
-                    <span>ELP</span>
+                    <span>EP</span>
                   </label>
                   <label id="studentWithdrawalControl" class="student-withdrawal-toggle" title="Applies from this assessment onward" hidden>
                     <input type="checkbox" id="studentWithdrawal" aria-label="Student withdrawn from course from this assessment onward" />
@@ -305,7 +306,7 @@
                   </form>
                   <div class="workspace-grade-meta">
                     <span class="overall-grade" id="overallGrade">—</span>
-                    <span id="workspaceOverrideBadge" class="status-label status-label--override workspace-override-badge" title="Manually overridden final mark" hidden>OVR</span>
+                    <span id="workspaceOverrideBadge" class="status-label status-label--override workspace-override-badge" title="Manually overridden final mark" aria-label="Manually overridden final mark" hidden>OV</span>
                   </div>
                 </div>
                 <div class="override-controls print-remove" id="overrideControls" hidden>

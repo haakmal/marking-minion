@@ -3705,7 +3705,7 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 }
 .group-member-name .status-label { margin-left: 5px; }
 
-/* ELP is a reference flag, not a grading or lateness state. */
+/* EP is a reference flag, not a grading or lateness state. */
 .student-note-toolbar .student-elp-toggle {
   display: inline-flex;
   align-items: center;
@@ -3770,11 +3770,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 }
 
 /* v1.7.2 - withdrawal is an administrative state, not a grade. */
-.status-label--individual { font-size: 0.63rem; }
-.status-label--withdrawn {
-  --status-bg: #f1f1f1;
-  --status-border: #b9b9b9;
-}
 .marking-progress > span[hidden] { display: none !important; }
 .marking-progress .progress-withdrawn { background: #f1f1f1; }
 .student-note-toolbar .student-withdrawal-toggle {
@@ -3850,4 +3845,86 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     white-space: normal;
     color: #555;
   }
+}
+
+/* v1.7.3 — concise indicators and a shared roster/print key. */
+.status-label--individual,
+.status-label--override,
+.status-label--elp,
+.status-label--late {
+  min-width: 2.4em;
+  font-size: 0.64rem;
+  padding-inline: 4px;
+  text-align: center;
+}
+.roster-withdrawal-note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ui-label-text, 0.73rem);
+  line-height: 1.35;
+  color: var(--muted);
+  font-weight: 400;
+}
+.indicator-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--ui-label-text, 0.73rem);
+  line-height: 1.4;
+}
+.roster-indicator-key {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.indicator-key-heading {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 700;
+}
+.indicator-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.indicator-key-item .status-label {
+  font-size: 0.62rem;
+  padding: 0 4px;
+}
+@media print {
+  .print-indicator-key {
+    margin: 7pt 0 4pt;
+    padding-top: 5pt;
+    border-top: 1px solid #bbb;
+    font-size: 7pt;
+    gap: 4pt 10pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .cohort-print .status-label,
+  .cohort-print .indicator-key .status-label {
+    background: transparent !important;
+    border-color: #aaa !important;
+    color: #666 !important;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+  .print-register-table .print-late .status-label {
+    display: inline-flex;
+    margin-right: 3px;
+    font-size: 6pt;
+    line-height: 1.2;
+    padding: 0 3px;
+  }
+  .print-register-table .print-late-duration {
+    display: inline;
+    vertical-align: middle;
+    white-space: nowrap;
+    color: #555;
+  }
+  .print-indicator-key .indicator-key-heading { color: #555; }
 }
