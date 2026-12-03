@@ -184,19 +184,26 @@ document.getElementById("rosterIndicatorKey").innerHTML = indicatorKeyHtml();
 // On stacked/narrow layouts, use a bounded table height and normal page scroll.
 const rosterScrollArea = document.querySelector(".roster-column .student-table-wrap");
 const rosterPanel = rosterScrollArea.closest(".panel");
+const rosterWorkspace = document.querySelector(".workspace-column");
 let rosterResizeFrame = 0;
+
+// On wide layouts, the roster grows to the bottom of the marking workspace
+// (including expanded analytics), or to the viewport bottom if that is lower.
+// Use document coordinates so scrolling the page cannot distort the height.
+function rosterTargetHeight({ viewportHeight, tableTop, workspaceBottom, panelPaddingBottom, stacked }) {
+  if (stacked) return Math.max(160, Math.min(340, Math.floor(viewportHeight * 0.42)));
+  return Math.max(120, Math.floor(Math.max(viewportHeight, workspaceBottom) - tableTop - panelPaddingBottom - 12));
+}
 function resizeRosterScrollArea() {
   const viewportHeight = window.visualViewport?.height || window.innerHeight;
-  const stacked = window.matchMedia("(max-width: 1120px)").matches;
-  const available = stacked
-    ? Math.max(160, Math.min(340, Math.floor(viewportHeight * 0.42)))
-    : Math.max(
-        120,
-        Math.floor(
-          viewportHeight - rosterScrollArea.getBoundingClientRect().top -
-          (parseFloat(getComputedStyle(rosterPanel).paddingBottom) || 0) - 12,
-        ),
-      );
+  const scrollTop = window.scrollY || 0;
+  const available = rosterTargetHeight({
+    viewportHeight,
+    tableTop: rosterScrollArea.getBoundingClientRect().top + scrollTop,
+    workspaceBottom: rosterWorkspace.getBoundingClientRect().bottom + scrollTop,
+    panelPaddingBottom: parseFloat(getComputedStyle(rosterPanel).paddingBottom) || 0,
+    stacked: window.matchMedia("(max-width: 1120px)").matches,
+  });
   rosterScrollArea.style.setProperty("--roster-scroll-height", `${available}px`);
 }
 function scheduleRosterResize() {
@@ -214,6 +221,7 @@ document.querySelector(".configuration-drawer").addEventListener("toggle", sched
 if (typeof ResizeObserver !== "undefined") {
   const rosterResizeObserver = new ResizeObserver(scheduleRosterResize);
   [
+    rosterWorkspace,
     document.querySelector(".app-header"),
     document.querySelector(".setup-region"),
     document.querySelector(".roster-column .section-heading"),

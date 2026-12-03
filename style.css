@@ -3959,3 +3959,12 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     border: 0;
   }
 }
+
+
+/* v1.7.5 — grow the desktop roster alongside expanded workspace analytics. */
+@media screen and (min-width: 1121px) {
+  .roster-column .student-table-wrap {
+    height: var(--roster-scroll-height, 42dvh);
+    max-height: none;
+  }
+}
