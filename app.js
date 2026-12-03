@@ -47,6 +47,10 @@ let state = loadState();
 // Initialize note panel state before the first render() call.
 let noteViewKey = "";
 let noteViewMode = "closed"; // closed, read, edit
+const copyRubricGradesButton = document.getElementById("copyRubricGrades");
+const copyRubricGradesStatus = document.getElementById("copyRubricGradesStatus");
+let copyFeedbackTimer = null;
+let copyFeedbackToken = 0;
 
 function loadState() {
   try {
@@ -231,8 +235,10 @@ if (typeof ResizeObserver !== "undefined") {
   ].forEach((element) => element && rosterResizeObserver.observe(element));
 }
 scheduleRosterResize();
-function markedValueHtml(mark, overridden) {
-  return `<span class="mark-with-status"><span>${formatMark(mark)}</span>${overridden ? overrideIndicator() : ""}</span>`;
+function markedValueHtml(mark, overridden, penalty = null) {
+  const adjusted = penalty?.applied;
+  const description = adjusted ? ` title="${escapeHtml(penaltyDescription(penalty))}"` : "";
+  return `<span class="mark-with-status${adjusted ? " is-penalised" : ""}"${description}><span>${formatMark(mark)}</span>${overridden ? overrideIndicator() : ""}</span>`;
 }
 function studentMarks(student, assignment = currentAssignment()) {
   return effectiveMarks(student, assignment);
@@ -266,7 +272,7 @@ function isComplete(student, assignment = currentAssignment()) {
 function overallStudent(student) {
   if (hasWithdrawn(student)) return { ready: false, mark: null, withdrawn: true };
   const ready = state.assignments.length && state.assignments.every((a) => isComplete(student, a));
-  const total = state.assignments.reduce((n, a) => n + ((Number(a.weight) || 0) * calculateStudent(student, a)) / 100, 0);
+  const total = state.assignments.reduce((n, a) => n + ((Number(a.weight) || 0) * finalAssessmentMark(student, a)) / 100, 0);
   return { ready: !!ready && Math.abs(totalAssessmentWeight() - 100) < 0.000001, mark: Math.round(total * 100) / 100 };
 }
 function totalAssessmentWeight() {
@@ -312,6 +318,59 @@ function calculateStudent(student, assignment = currentAssignment()) {
   }, 0);
 
   return Math.round((total + Number.EPSILON) * 100) / 100;
+}
+
+// The supplied late-submission schedule deducts 5% of the awarded mark per
+// 24-hour band after a 30-minute grace period. Over 120 hours deducts 100%.
+// Penalties are derived, never stored or applied to rubric selections/overrides.
+const LATE_GRACE_MINUTES = 30;
+const LATE_DAY_MINUTES = 24 * 60;
+function latePenaltyRate(minutes) {
+  if (!Number.isFinite(minutes) || minutes <= LATE_GRACE_MINUTES) return 0;
+  if (minutes > 5 * LATE_DAY_MINUTES) return 1;
+  return (Math.ceil(minutes / LATE_DAY_MINUTES) * 5) / 100;
+}
+function latePenaltyInfo(student, assessment, originalMark = calculateStudent(student, assessment)) {
+  const deadline = assessment?.deadline || "";
+  const submitted = student && assessment ? effectiveSubmission(student, assessment) : "";
+  const valid = !!deadline && !!submitted && validLocalDateTime(deadline) && validLocalDateTime(submitted);
+  const minutes = valid ? Math.max(0, Math.ceil((new Date(submitted) - new Date(deadline)) / 60000)) : null;
+  const rate = valid ? latePenaltyRate(minutes) : 0;
+  const adjustedMark = Math.round((originalMark * (1 - rate) + Number.EPSILON) * 100) / 100;
+  return {
+    minutes,
+    rate,
+    originalMark,
+    adjustedMark,
+    deduction: Math.round((originalMark - adjustedMark + Number.EPSILON) * 100) / 100,
+    applied: rate > 0,
+  };
+}
+function finalAssessmentMark(student, assessment = currentAssignment()) {
+  return latePenaltyInfo(student, assessment).adjustedMark;
+}
+function penaltyDescription(info) {
+  const percentage = info.rate === null ? "" : ` (${Math.round(info.rate * 100)}%)`;
+  return `${formatMark(info.originalMark)} − ${info.deduction.toFixed(2)}${percentage}`;
+}
+function overallPenaltyInfo(student) {
+  const originalMark = state.assignments.reduce(
+    (sum, assessment) => sum + (calculateStudent(student, assessment) * (Number(assessment.weight) || 0)) / 100,
+    0,
+  );
+  const adjustedMark = state.assignments.reduce(
+    (sum, assessment) => sum + (finalAssessmentMark(student, assessment) * (Number(assessment.weight) || 0)) / 100,
+    0,
+  );
+  const original = Math.round((originalMark + Number.EPSILON) * 100) / 100;
+  const adjusted = Math.round((adjustedMark + Number.EPSILON) * 100) / 100;
+  return {
+    originalMark: original,
+    adjustedMark: adjusted,
+    deduction: Math.max(0, Math.round((original - adjusted + Number.EPSILON) * 100) / 100),
+    rate: null,
+    applied: state.assignments.some((assessment) => latePenaltyInfo(student, assessment).applied),
+  };
 }
 
 function gradeForMark(mark) {
@@ -447,6 +506,67 @@ function renderWeightStatus() {
 
 // View preference is UI-only; it does not affect session exports or marking data.
 let rosterMode = "assessment";
+let rosterSort = { column: null, direction: "asc" }; // UI preference only; never reorders session records.
+const rosterCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const GRADE_ORDER = { FL: 0, PS: 1, CR: 2, DN: 3, HD: 4 };
+function rosterResult(student) {
+  if (rosterMode === "overall") {
+    const result = overallStudent(student);
+    return { withdrawn: hasWithdrawn(student), mark: result.ready ? result.mark : null };
+  }
+  const assessment = currentAssignment();
+  return {
+    withdrawn: isWithdrawn(student, assessment),
+    mark: isComplete(student, assessment) ? finalAssessmentMark(student, assessment) : null,
+  };
+}
+function visibleRosterStudents() {
+  const query = document.getElementById("rosterSearch")?.value.trim() || "";
+  const students = state.students.filter((student) => !query || studentMatchesQuery(student, query));
+  if (!rosterSort.column) return students;
+  const { column, direction } = rosterSort;
+  const factor = direction === "asc" ? 1 : -1;
+  const results = new Map(students.map((student) => [student.id, rosterResult(student)]));
+  return students.sort((a, b) => {
+    const ra = results.get(a.id),
+      rb = results.get(b.id);
+    // Keep withdrawn and incomplete records at the bottom in either direction.
+    if (column === "mark" || column === "grade") {
+      const rank = (r) => (r.withdrawn ? 2 : r.mark === null ? 1 : 0);
+      if (rank(ra) !== rank(rb)) return rank(ra) - rank(rb);
+      if (ra.mark !== null && rb.mark !== null) {
+        const va = column === "grade" ? GRADE_ORDER[gradeForMark(ra.mark)] : ra.mark;
+        const vb = column === "grade" ? GRADE_ORDER[gradeForMark(rb.mark)] : rb.mark;
+        if (va !== vb) return (va - vb) * factor;
+      }
+    } else {
+      const va = column === "id" ? a.studentId : a.name;
+      const vb = column === "id" ? b.studentId : b.name;
+      const result = rosterCollator.compare(va || "", vb || "");
+      if (result) return result * factor;
+    }
+    return rosterCollator.compare(a.name || a.studentId, b.name || b.studentId);
+  });
+}
+function updateRosterSortHeaders() {
+  document.querySelectorAll(".student-table th[data-sort]").forEach((th) => {
+    const active = rosterSort.column === th.dataset.sort;
+    th.setAttribute("aria-sort", active ? (rosterSort.direction === "asc" ? "ascending" : "descending") : "none");
+    const button = th.querySelector("button");
+    button.querySelector(".roster-sort-icon").textContent = active ? (rosterSort.direction === "asc" ? "↑" : "↓") : "↕";
+    button.title = `Sort ${th.dataset.sort} ${active && rosterSort.direction === "asc" ? "descending" : "ascending"}`;
+  });
+}
+document.querySelectorAll(".student-table .roster-sort-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    const column = button.dataset.sort;
+    rosterSort = {
+      column,
+      direction: rosterSort.column === column && rosterSort.direction === "asc" ? "desc" : "asc",
+    };
+    renderStudents();
+  });
+});
 function rosterAssessmentBreakdown(student) {
   return state.assignments
     .map((assessment, index) => {
@@ -454,7 +574,7 @@ function rosterAssessmentBreakdown(student) {
       const result = isWithdrawn(student, assessment)
         ? "Withdrawn"
         : isComplete(student, assessment)
-          ? formatMark(calculateStudent(student, assessment))
+          ? formatMark(finalAssessmentMark(student, assessment))
           : "—";
       return `${label} ${result}`;
     })
@@ -467,21 +587,22 @@ function renderStudents() {
   document.querySelector("#rosterAssessmentView").setAttribute("aria-pressed", String(rosterMode === "assessment"));
   document.querySelector("#rosterOverallView").setAttribute("aria-pressed", String(rosterMode === "overall"));
   els.studentTableBody.innerHTML = "";
+  updateRosterSortHeaders();
 
   if (!state.students.length) {
     els.studentTableBody.innerHTML = `<tr><td colspan="5" class="section-note">No students added yet.</td></tr>`;
     return;
   }
 
-  const query = document.querySelector("#rosterSearch")?.value.trim() || "";
   let visibleStudents = 0;
-  state.students.forEach((student) => {
-    if (query && !studentMatchesQuery(student, query)) return;
+  visibleRosterStudents().forEach((student) => {
     visibleStudents++;
     const overall = rosterMode === "overall" ? overallStudent(student) : null;
     const withdrawn = rosterMode === "overall" ? hasWithdrawn(student) : isWithdrawn(student, assignment);
     const completed = overall ? overall.ready : isComplete(student, assignment);
-    const mark = completed ? (overall ? overall.mark : calculateStudent(student, assignment)) : null;
+    const mark = completed ? (overall ? overall.mark : finalAssessmentMark(student, assignment)) : null;
+    const penalty =
+      !withdrawn && completed ? (rosterMode === "overall" ? overallPenaltyInfo(student) : latePenaltyInfo(student, assignment)) : null;
     const overridden = rosterMode === "overall" ? state.assignments.some((a) => hasOverride(student, a)) : hasOverride(student, assignment);
     const breakdown = rosterMode === "overall" ? rosterAssessmentBreakdown(student) : "";
     const row = document.createElement("tr");
@@ -507,9 +628,9 @@ function renderStudents() {
       row.setAttribute("aria-selected", "true");
     }
     row.innerHTML = `
-      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${withdrawalNote}${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
+      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${withdrawalNote}${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? formatMark(finalAssessmentMark(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
       <td>${escapeHtml(student.studentId || "—")}</td>
-      <td class="numeric">${mark === null ? "—" : markedValueHtml(mark, overridden)}</td>
+      <td class="numeric">${mark === null ? "—" : markedValueHtml(mark, overridden, penalty)}</td>
       <td>${withdrawn ? "—" : grade === null ? "—" : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`}</td>
       <td><div class="row-actions"><button type="button" class="remove-student danger" aria-label="Remove student" title="Remove student">×</button></div></td>
     `;
@@ -635,6 +756,8 @@ function renderMarking() {
     els.markingEmpty.hidden = false;
     els.markingContent.hidden = true;
     els.overallMark.textContent = "—";
+    document.getElementById("overallResult").classList.remove("has-late-penalty");
+    document.getElementById("latePenaltyDetail").hidden = true;
     els.overallGrade.textContent = "—";
     document.getElementById("overrideControls").hidden = true;
     closeInlineMarkEditor();
@@ -646,7 +769,8 @@ function renderMarking() {
   }
 
   const completed = isComplete(student, assignment);
-  const mark = calculateStudent(student, assignment);
+  const penalty = latePenaltyInfo(student, assignment);
+  const mark = penalty.adjustedMark;
   els.markingTitle.textContent = student.name || student.studentId || "Selected student";
   els.markingEmpty.hidden = true;
   els.markingContent.hidden = false;
@@ -655,6 +779,7 @@ function renderMarking() {
   // analytics, print record or combined assessment result.
   const selectedCount = assignment.criteria.filter((c) => bandByKey(studentMarks(student, assignment)[c.id])).length;
   const hasCalculatedResult = hasOverride(student, assignment) || selectedCount > 0;
+  document.getElementById("overallResult").classList.toggle("has-late-penalty", penalty.applied && hasCalculatedResult && !withdrawn);
   els.overallMark.textContent = withdrawn ? "—" : hasCalculatedResult ? formatMark(mark) : "—";
   els.overallGrade.textContent = withdrawn
     ? "Withdrawn"
@@ -1012,7 +1137,7 @@ function distributionChartSVG(marks, { showCurve = false, students = [], assessm
   const markers = assessment
     ? students
         .map((student) => {
-          const mark = calculateStudent(student, assessment);
+          const mark = finalAssessmentMark(student, assessment);
           const rounded = Math.round(mark);
           const offset = seenAtMark.get(rounded) || 0;
           seenAtMark.set(rounded, offset + 1);
@@ -1035,7 +1160,7 @@ function renderAnalytics() {
   const complete = completedStudents();
   const isOverall = analyticsScope() === "overall";
   const candidates = isOverall ? state.students.filter((s) => overallStudent(s).ready) : complete;
-  const marks = candidates.map((s) => (isOverall ? overallStudent(s).mark : calculateStudent(s, a)));
+  const marks = candidates.map((s) => (isOverall ? overallStudent(s).mark : finalAssessmentMark(s, a)));
   const n = marks.length;
   const active = state.students.filter((student) => (isOverall ? !hasWithdrawn(student) : !isWithdrawn(student, a))).length;
   const withdrawnCount = state.students.length - state.students.filter((student) => !isWithdrawn(student, a)).length;
@@ -1473,8 +1598,8 @@ function renderPriorMarks(student) {
     .map((a) => {
       const withdrawn = isWithdrawn(student, a);
       const done = isComplete(student, a);
-      const score = done ? calculateStudent(student, a) : null;
-      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${withdrawn ? "Withdrawn" : done ? `${markedValueHtml(score, hasOverride(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
+      const score = done ? finalAssessmentMark(student, a) : null;
+      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${withdrawn ? "Withdrawn" : done ? `${markedValueHtml(score, hasOverride(student, a), latePenaltyInfo(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
     });
   const total = overallStudent(student);
   document.querySelector("#priorMarks").innerHTML = items.length
@@ -1503,7 +1628,7 @@ function closeInlineMarkEditor() {
   document.querySelector(".result-mark-line").classList.remove("is-editing");
   const button = document.getElementById("editFinalMark");
   button.textContent = "✎";
-  button.title = "Edit final assessment mark";
+  button.title = "Edit pre-penalty assessment mark";
   button.setAttribute("aria-label", button.title);
 }
 function openInlineMarkEditor() {
@@ -1516,7 +1641,7 @@ function openInlineMarkEditor() {
   document.querySelector(".result-mark-line").classList.add("is-editing");
   const button = document.getElementById("editFinalMark");
   button.textContent = "✓";
-  button.title = "Confirm manual final assessment mark";
+  button.title = "Confirm pre-penalty assessment mark";
   button.setAttribute("aria-label", button.title);
   input.focus();
   input.select();
@@ -1595,7 +1720,7 @@ const PRINT_ADVISORY =
 
 // Print a complete register for the active assessment, including incomplete students.
 // No student records are omitted, and partial results are never presented as final grades.
-// Submission timing is informational and never enters mark calculations.
+// Submission timing produces an indicative, derived late penalty; original rubric marks remain unchanged.
 function validLocalDateTime(value) {
   if (value === "") return true;
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
@@ -1651,7 +1776,25 @@ function renderLateness(student, assignment) {
   const submitted = effectiveSubmission(student, assignment);
   document.getElementById("lateSubmitted").value = validLocalDateTime(submitted) ? submitted : "";
   document.getElementById("lateSubmitted").disabled = isWithdrawn(student, assignment);
-  document.getElementById("lateResult").textContent = latenessText(student, assignment);
+  const info = latePenaltyInfo(student, assignment);
+  const timing = latenessText(student, assignment);
+  const result = document.getElementById("lateResult");
+  const hasMark = hasOverride(student, assignment) || assignment.criteria.some((c) => bandByKey(studentMarks(student, assignment)[c.id]));
+  const complete = isComplete(student, assignment);
+  result.textContent = info.applied
+    ? hasMark
+      ? `${timing} · −${info.deduction.toFixed(2)} marks (${Math.round(info.rate * 100)}%${complete ? "" : ", provisional"})`
+      : `${timing} · ${Math.round(info.rate * 100)}% penalty (mark pending)`
+    : info.minutes > 0 && info.minutes <= LATE_GRACE_MINUTES
+      ? `${timing} · within 30-minute grace period`
+      : timing;
+  result.classList.toggle("has-penalty", info.applied);
+  const detail = document.getElementById("latePenaltyDetail");
+  detail.hidden = !info.applied || !hasMark;
+  detail.textContent =
+    info.applied && hasMark
+      ? `${complete ? "Original" : "Provisional"} ${formatMark(info.originalMark)} → adjusted ${formatMark(info.adjustedMark)} / 100`
+      : "";
 }
 for (const [field, shared] of [
   ["lateDeadline", true],
@@ -1668,16 +1811,14 @@ for (const [field, shared] of [
       setSubmission(student, assignment, value);
     }
     saveState();
-    if (student) renderLateness(student, assignment);
-    renderStudents();
-    if (shared) render();
+    render();
   });
 }
 // Append the requested scope's chart at the end of the register, independently
 // of the on-screen analytics selection. Incomplete students are excluded.
 function printableMarkDistribution(assessment, allAssessments) {
   const completed = state.students.filter((student) => (allAssessments ? overallStudent(student).ready : isComplete(student, assessment)));
-  const marks = completed.map((student) => (allAssessments ? overallStudent(student).mark : calculateStudent(student, assessment)));
+  const marks = completed.map((student) => (allAssessments ? overallStudent(student).mark : finalAssessmentMark(student, assessment)));
   const activeCount = state.students.filter((student) =>
     allAssessments ? !hasWithdrawn(student) : !isWithdrawn(student, assessment),
   ).length;
@@ -1756,19 +1897,21 @@ function renderCohortPrint() {
               return '<td class="print-assessment-cell print-withdrawn-cell"><strong>—</strong><small class="print-withdrawn-note">Student withdrew from course</small></td>';
             }
             const ready = isComplete(st, a);
-            const score = ready ? calculateStudent(st, a) : null;
+            const penalty = ready ? latePenaltyInfo(st, a) : null;
+            const score = ready ? penalty.adjustedMark : null;
             const timing = latenessText(st, a);
-            const mark = ready ? markedValueHtml(score, hasOverride(st, a)) : "—";
-            return `<td class="print-assessment-cell"><strong>${mark}</strong><small>Weight ${formatMark(a.weight)}%${ready ? ` · contributes ${formatMark((score * a.weight) / 100)}` : ""}</small>${printTiming(timing)}</td>`;
+            const mark = ready ? markedValueHtml(score, hasOverride(st, a), penalty) : "—";
+            return `<td class="print-assessment-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}<small>Weight ${formatMark(a.weight)}%${ready ? ` · Contributes ${formatMark((score * a.weight) / 100)}` : ""}</small>${printTiming(timing)}</td>`;
           })
           .join("");
         const result = overallStudent(st);
-        const overall = result.ready ? formatMark(result.mark) : "—";
+        const combinedPenalty = result.ready ? overallPenaltyInfo(st) : null;
+        const overall = result.ready ? markedValueHtml(result.mark, false, combinedPenalty) : "—";
         const grade = result.withdrawn ? "Withdrawn" : result.ready ? gradeForMark(result.mark) : "—";
-        return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong></td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
+        return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong>${combinedPenalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(combinedPenalty))}</small>` : ""}</td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5% of the original assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. No hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -1778,7 +1921,8 @@ function renderCohortPrint() {
           return `<tr class="print-withdrawn-row">${studentCells(st, assessment, true)}${blanks}<td class="print-withdrawn-cell">—</td>${gradeCell("Withdrawn")}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
         }
         const ready = isComplete(st, assessment);
-        const score = ready ? calculateStudent(st, assessment) : null;
+        const penalty = ready ? latePenaltyInfo(st, assessment) : null;
+        const score = ready ? penalty.adjustedMark : null;
         const criterionCells = criteria
           .map((c) => {
             const band = bandByKey(studentMarks(st, assessment)[c.id]);
@@ -1787,20 +1931,20 @@ function renderCohortPrint() {
             return `<td class="print-criterion-cell"><strong>${name}</strong><small>${formatMark((band.midpoint * c.weight) / 100)} marks</small></td>`;
           })
           .join("");
-        const mark = ready ? markedValueHtml(score, hasOverride(st, assessment)) : "—";
+        const mark = ready ? markedValueHtml(score, hasOverride(st, assessment), penalty) : "—";
         const grade = ready ? gradeForMark(score) : "—";
         const timing = latenessText(st, assessment);
-        return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong></td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
+        return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}</td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational and does not affect the mark. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5% of the original mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 window.addEventListener("beforeprint", renderCohortPrint);
 
 // v8 navigation: keep one class roster across assignments.
 function stepNavigation(kind, delta) {
-  const list = kind === "assessment" ? state.assignments : state.students;
+  const list = kind === "assessment" ? state.assignments : visibleRosterStudents();
   const key = kind === "assessment" ? "selectedAssignmentId" : "selectedStudentId";
   if (!list.length) return;
   const index = list.findIndex((item) => item.id === state[key]);
@@ -1813,7 +1957,7 @@ function stepNavigation(kind, delta) {
 function updateNavigation() {
   for (const [kind, list, key, label] of [
     ["Assessment", state.assignments, "selectedAssignmentId", "Assessment"],
-    ["Student", state.students, "selectedStudentId", "Student"],
+    ["Student", visibleRosterStudents(), "selectedStudentId", "Student"],
   ]) {
     const index = list.findIndex((item) => item.id === state[key]);
     document.querySelector(`#prev${kind}`).disabled = index <= 0;
@@ -2074,15 +2218,21 @@ const COPY_GRADE_EMOJI = Object.freeze({
   HD: "🟣",
   PERFECT: "🟣",
 });
-const copyRubricGradesButton = document.getElementById("copyRubricGrades");
-const copyRubricGradesStatus = document.getElementById("copyRubricGradesStatus");
-
+function resetCopyFeedback() {
+  copyFeedbackToken++;
+  if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+  copyFeedbackTimer = null;
+  copyRubricGradesButton.classList.remove("is-copied");
+  copyRubricGradesButton.querySelector(".copy-grades-symbol").hidden = false;
+  copyRubricGradesButton.querySelector(".copy-grades-check").hidden = true;
+  copyRubricGradesButton.title = "Copy rubric grades and final assessment mark";
+  copyRubricGradesButton.setAttribute("aria-label", copyRubricGradesButton.title);
+  copyRubricGradesStatus.classList.remove("is-visible", "is-error");
+  copyRubricGradesStatus.textContent = "";
+}
 function updateCopyGradesAvailability(student, assessment) {
-  const button = document.getElementById("copyRubricGrades");
-  if (!button) return;
-  button.disabled = !student || !assessment?.criteria?.length || isWithdrawn(student, assessment);
-  document.getElementById("copyRubricGradesText").textContent = "Copy grades";
-  document.getElementById("copyRubricGradesStatus").textContent = "";
+  resetCopyFeedback();
+  copyRubricGradesButton.disabled = !student || !assessment?.criteria?.length || isWithdrawn(student, assessment);
 }
 
 function formatCopiedRubricGrades(student, assessment) {
@@ -2096,7 +2246,7 @@ function formatCopiedRubricGrades(student, assessment) {
   const complete = isComplete(student, assessment);
   // The existing calculation already respects manual overrides and group marking.
   // Incomplete rubrics retain their provisional numeric result but are explicitly labelled.
-  const mark = complete || selected ? calculateStudent(student, assessment).toFixed(2) : "—";
+  const mark = complete || selected ? finalAssessmentMark(student, assessment).toFixed(2) : "—";
   return `${grades.join(" · ")} [Marks: ${mark}${complete ? "" : " (in progress)"}]`;
 }
 
@@ -2132,21 +2282,41 @@ copyRubricGradesButton.addEventListener("click", async () => {
   const assessment = currentAssignment();
   if (!student || !assessment?.criteria?.length || isWithdrawn(student, assessment)) return;
   const markdown = formatCopiedRubricGrades(student, assessment);
+  resetCopyFeedback();
+  const token = copyFeedbackToken;
   copyRubricGradesButton.disabled = true;
   try {
     await writeGradesClipboard(markdown);
-    copyRubricGradesStatus.textContent = "Grades copied to clipboard.";
-    document.getElementById("copyRubricGradesText").textContent = "Copied";
+    if (token !== copyFeedbackToken) return;
+    copyRubricGradesButton.classList.add("is-copied");
+    copyRubricGradesButton.querySelector(".copy-grades-symbol").hidden = true;
+    copyRubricGradesButton.querySelector(".copy-grades-check").hidden = false;
+    copyRubricGradesButton.title = "Grades copied";
+    copyRubricGradesButton.setAttribute("aria-label", "Grades copied");
+    copyRubricGradesStatus.textContent = "Grades copied";
   } catch (error) {
-    copyRubricGradesStatus.textContent = "Unable to copy grades. Check clipboard permissions.";
-    document.getElementById("copyRubricGradesText").textContent = "Copy failed";
+    if (token !== copyFeedbackToken) return;
+    copyRubricGradesStatus.textContent = "Copy failed — check clipboard permissions";
+    copyRubricGradesStatus.classList.add("is-error");
   } finally {
-    // A selection may change during an asynchronous clipboard operation.
-    updateCopyGradesAvailabilityState();
+    if (token === copyFeedbackToken) {
+      copyRubricGradesStatus.classList.add("is-visible");
+      copyRubricGradesButton.disabled = false;
+      copyFeedbackTimer = setTimeout(() => {
+        if (token !== copyFeedbackToken) return;
+        copyRubricGradesStatus.classList.remove("is-visible");
+        copyRubricGradesButton.classList.remove("is-copied");
+        copyRubricGradesButton.querySelector(".copy-grades-symbol").hidden = false;
+        copyRubricGradesButton.querySelector(".copy-grades-check").hidden = true;
+        copyRubricGradesButton.title = "Copy rubric grades and final assessment mark";
+        copyRubricGradesButton.setAttribute("aria-label", copyRubricGradesButton.title);
+        copyFeedbackTimer = setTimeout(() => {
+          if (token === copyFeedbackToken) {
+            copyRubricGradesStatus.textContent = "";
+            copyRubricGradesStatus.classList.remove("is-error");
+          }
+        }, 260);
+      }, 2000);
+    }
   }
 });
-
-function updateCopyGradesAvailabilityState() {
-  const student = currentStudent();
-  copyRubricGradesButton.disabled = !student || !currentAssignment()?.criteria?.length || isWithdrawn(student);
-}

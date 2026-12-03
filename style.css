@@ -3717,8 +3717,9 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   gap: 3px;
   max-width: 100%;
   vertical-align: middle;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
-  padding: 0 0 3px;
+  padding: 0;
 }
 .group-member-name .status-label {
   margin-left: 5px;
@@ -4027,5 +4028,124 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .roster-column .student-table-wrap {
     height: auto;
     max-height: var(--roster-scroll-height, 42dvh);
+  }
+}
+
+/* v1.8.0 — focused copy action, derived late penalties and sortable roster. */
+.copy-grades-icon {
+  width: 25px;
+  height: 25px;
+  min-height: 25px;
+  padding: 0;
+}
+.copy-grades-icon svg {
+  display: block;
+  flex: none;
+}
+.copy-grades-icon svg[hidden] {
+  display: none !important;
+}
+.copy-grades-icon.is-copied {
+  background: #dcf0e4;
+  border-color: #a8d2b7;
+}
+.student-note-toolbar .copy-grades-notice {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--ui-text-small);
+  color: var(--muted);
+  line-height: 1.25;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+}
+.student-note-toolbar .copy-grades-notice.is-visible {
+  opacity: 1;
+}
+.student-note-toolbar .copy-grades-notice.is-error {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .student-note-toolbar .copy-grades-notice {
+    transition: none;
+  }
+}
+@media screen {
+  .roster-column .student-table th .roster-sort-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    width: 100%;
+    min-height: 22px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: left;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .roster-column .student-table th .roster-sort-button:hover {
+    color: #111;
+  }
+  .roster-column .student-table .roster-sort-icon {
+    font-size: 0.74rem;
+    line-height: 1;
+    color: #666;
+    flex: none;
+  }
+  .mark-with-status.is-penalised {
+    padding: 2px 4px;
+    background: #f8e0e0;
+    border: 1px solid #dc9f9f;
+    border-radius: 2px;
+    color: #9c2525;
+  }
+  .overall-result.has-late-penalty .overall-mark {
+    color: #9c2525;
+    padding-inline: 3px;
+  }
+  .late-result.has-penalty {
+    color: #111;
+  }
+  .late-penalty-detail {
+    margin: 5px 0 0;
+    font-size: var(--ui-text-small);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .late-penalty-detail[hidden] {
+    display: none !important;
+  }
+}
+@media print {
+  .print-register-table .mark-with-status.is-penalised {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color: #9c2525;
+  }
+  .print-register-table .print-penalty-detail {
+    display: block;
+    font-size: 6.7pt;
+    color: #7a3939;
+    line-height: 1.3;
+    margin-top: 3px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media screen and (max-width: 440px) {
+  .roster-column .student-table th .roster-sort-button {
+    gap: 2px;
+    font-size: 0.66rem;
+  }
+  .roster-column .student-table .roster-sort-icon {
+    font-size: 0.65rem;
   }
 }

@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.7.6">v1.7.7</span>
+          <span class="version-label" aria-label="Version 1.8.0">v1.8.0</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -185,10 +185,10 @@
             <table class="student-table">
               <thead>
                 <tr>
-                  <th>Student</th>
-                  <th>ID</th>
-                  <th>Mark</th>
-                  <th class="roster-grade-heading">Grade</th>
+                  <th data-sort="student" aria-sort="none"><button class="roster-sort-button" type="button" data-sort="student" aria-label="Sort by Student">Student<span class="roster-sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th data-sort="id" aria-sort="none"><button class="roster-sort-button" type="button" data-sort="id" aria-label="Sort by ID">ID<span class="roster-sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th data-sort="mark" aria-sort="none"><button class="roster-sort-button" type="button" data-sort="mark" aria-label="Sort by Mark">Mark<span class="roster-sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th class="roster-grade-heading" data-sort="grade" aria-sort="none"><button class="roster-sort-button" type="button" data-sort="grade" aria-label="Sort by Grade">Grade<span class="roster-sort-icon" aria-hidden="true">↕</span></button></th>
                   <th></th>
                 </tr>
               </thead>
@@ -262,29 +262,7 @@
                     </svg>
                     <span id="studentNoteToggleText">Add note</span>
                   </button>
-                  <button
-                    id="copyRubricGrades"
-                    class="student-note-trigger copy-grades-trigger"
-                    type="button"
-                    disabled
-                    title="Copy rubric grades and assessment mark as Markdown"
-                    aria-label="Copy rubric grades and assessment mark">
-                    <svg
-                      aria-hidden="true"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <rect x="8" y="8" width="12" height="12" rx="1" />
-                      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-                    </svg>
-                    <span id="copyRubricGradesText">Copy grades</span>
-                  </button>
-                  <span id="copyRubricGradesStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+                  <span id="copyRubricGradesStatus" class="copy-grades-notice" role="status" aria-live="polite" aria-atomic="true"></span>
                   <button
                     id="studentNoteEdit"
                     type="button"
@@ -318,7 +296,7 @@
                       max="100"
                       step="0.01"
                       required
-                      aria-label="Manual final assessment mark out of 100"
+                      aria-label="Manual pre-penalty assessment mark out of 100"
                       inputmode="decimal" />
                   </form>
                   <div class="workspace-grade-meta">
@@ -350,6 +328,18 @@
                     aria-label="Restore rubric-calculated mark"
                     hidden>
                     ↺
+                  </button>
+                  <button type="button" id="copyRubricGrades" class="override-icon copy-grades-icon"
+                    title="Copy rubric grades and final assessment mark" aria-label="Copy rubric grades and final assessment mark" disabled>
+                    <svg class="copy-grades-symbol" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="8" y="8" width="12" height="12" rx="1" />
+                      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+                    </svg>
+                    <svg class="copy-grades-check" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+                      <path d="m5 12 5 5L20 7" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -412,7 +402,8 @@
                   ><input type="datetime-local" id="lateSubmitted" aria-label="Student submission date and time"
                 /></label>
               </div>
-              <p class="late-hint">Timing reference only. No late penalty is applied to marks.</p>
+              <p id="latePenaltyDetail" class="late-penalty-detail" hidden></p>
+              <p class="late-hint">Indicative automatic late deduction. Verify the deadline, any approved extensions and Moodle before finalising grades.</p>
             </section>
           </div>
         </section>
