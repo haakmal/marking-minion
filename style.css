@@ -4149,3 +4149,34 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     font-size: 0.65rem;
   }
 }
+
+
+/* v1.8.1 — align inline marks and print indicators to the text baseline. */
+.prior-mark .mark-with-status {
+  vertical-align: baseline;
+  align-items: baseline;
+  line-height: inherit;
+}
+
+@media print {
+  /* A status label must not change the baseline of its neighbouring text. */
+  .print-register-table .print-name-line {
+    align-items: baseline;
+  }
+  .print-register-table .print-name-line .status-label,
+  .print-register-table .print-late .status-label {
+    vertical-align: baseline;
+    align-self: baseline;
+  }
+  .print-register-table .mark-with-status {
+    align-items: baseline;
+    vertical-align: baseline;
+    line-height: inherit;
+  }
+  .print-register-table .print-grade-main,
+  .print-register-table .print-criterion-cell strong,
+  .print-register-table .print-assessment-cell strong,
+  .print-register-table .print-overall-cell strong {
+    line-height: 1.35;
+  }
+}

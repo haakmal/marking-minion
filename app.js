@@ -1887,8 +1887,8 @@ function renderCohortPrint() {
   };
 
   if (all) {
-    // Each assessment occupies a single cell: raw mark, assessment weighting,
-    // weighted contribution and the recorded submission timing.
+    // Each assessment occupies a single cell: adjusted mark, weighted contribution,
+    // and submission timing. Group cells use a compact percentage-point label.
     const rows = state.students
       .map((st) => {
         const assessmentCells = assessments
@@ -1901,7 +1901,11 @@ function renderCohortPrint() {
             const score = ready ? penalty.adjustedMark : null;
             const timing = latenessText(st, a);
             const mark = ready ? markedValueHtml(score, hasOverride(st, a), penalty) : "—";
-            return `<td class="print-assessment-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}<small>Weight ${formatMark(a.weight)}%${ready ? ` · Contributes ${formatMark((score * a.weight) / 100)}` : ""}</small>${printTiming(timing)}</td>`;
+            const weightedContribution = ready ? formatMark((score * a.weight) / 100) : null;
+            const contributionText = a.type === "group" && studentGroup(st, a) && ready
+              ? `Contributes ${weightedContribution}% of group total`
+              : `Weight ${formatMark(a.weight)}%${ready ? ` · Contributes ${weightedContribution}` : ""}`;
+            return `<td class="print-assessment-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}<small>${contributionText}</small>${printTiming(timing)}</td>`;
           })
           .join("");
         const result = overallStudent(st);
@@ -2246,8 +2250,10 @@ function formatCopiedRubricGrades(student, assessment) {
   const complete = isComplete(student, assessment);
   // The existing calculation already respects manual overrides and group marking.
   // Incomplete rubrics retain their provisional numeric result but are explicitly labelled.
-  const mark = complete || selected ? finalAssessmentMark(student, assessment).toFixed(2) : "—";
-  return `${grades.join(" · ")} [Marks: ${mark}${complete ? "" : " (in progress)"}]`;
+  const penalty = latePenaltyInfo(student, assessment);
+  const mark = complete || selected ? penalty.adjustedMark.toFixed(2) : "—";
+  const penaltyNote = penalty.applied ? `; ${Math.round(penalty.rate * 100)}% late penalty applied` : "";
+  return `${grades.join(" · ")} [Marks: ${mark}${complete ? "" : " (in progress)"}${penaltyNote}]`;
 }
 
 async function writeGradesClipboard(value) {
