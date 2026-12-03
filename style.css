@@ -3928,3 +3928,34 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
   .print-indicator-key .indicator-key-heading { color: #555; }
 }
+
+
+/* v1.7.4 — a single key above the roster, with viewport-aware table scrolling. */
+@media screen {
+  .roster-column #rosterIndicatorKey {
+    margin: 0 0 12px;
+  }
+  .roster-column .roster-indicator-key {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .roster-column .student-table-wrap {
+    min-height: 0;
+    max-height: var(--roster-scroll-height, 42dvh);
+    overflow-x: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .roster-column .student-table-wrap:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+@media print {
+  .cohort-print .print-indicator-key {
+    margin: 8pt 0 6pt;
+    padding: 0;
+    border: 0;
+  }
+}

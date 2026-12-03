@@ -178,6 +178,51 @@ function overrideIndicator() {
 }
 // Render the static roster legend once, independently of student or assessment state.
 document.getElementById("rosterIndicatorKey").innerHTML = indicatorKeyHtml();
+
+// Keep the roster legend and controls outside the scrolling table. The table's
+// height is based on its real viewport position, not a fixed header offset.
+// On stacked/narrow layouts, use a bounded table height and normal page scroll.
+const rosterScrollArea = document.querySelector(".roster-column .student-table-wrap");
+const rosterPanel = rosterScrollArea.closest(".panel");
+let rosterResizeFrame = 0;
+function resizeRosterScrollArea() {
+  const viewportHeight = window.visualViewport?.height || window.innerHeight;
+  const stacked = window.matchMedia("(max-width: 1120px)").matches;
+  const available = stacked
+    ? Math.max(160, Math.min(340, Math.floor(viewportHeight * 0.42)))
+    : Math.max(
+        120,
+        Math.floor(
+          viewportHeight - rosterScrollArea.getBoundingClientRect().top -
+          (parseFloat(getComputedStyle(rosterPanel).paddingBottom) || 0) - 12,
+        ),
+      );
+  rosterScrollArea.style.setProperty("--roster-scroll-height", `${available}px`);
+}
+function scheduleRosterResize() {
+  if (rosterResizeFrame) return;
+  rosterResizeFrame = requestAnimationFrame(() => {
+    rosterResizeFrame = 0;
+    resizeRosterScrollArea();
+  });
+}
+window.addEventListener("resize", scheduleRosterResize, { passive: true });
+window.visualViewport?.addEventListener("resize", scheduleRosterResize, { passive: true });
+window.addEventListener("load", scheduleRosterResize);
+document.getElementById("analyticsDetails").addEventListener("toggle", scheduleRosterResize);
+document.querySelector(".configuration-drawer").addEventListener("toggle", scheduleRosterResize);
+if (typeof ResizeObserver !== "undefined") {
+  const rosterResizeObserver = new ResizeObserver(scheduleRosterResize);
+  [
+    document.querySelector(".app-header"),
+    document.querySelector(".setup-region"),
+    document.querySelector(".roster-column .section-heading"),
+    document.querySelector(".roster-column .student-entry-grid"),
+    document.querySelector(".roster-column .roster-import"),
+    document.getElementById("rosterIndicatorKey"),
+  ].forEach((element) => element && rosterResizeObserver.observe(element));
+}
+scheduleRosterResize();
 function markedValueHtml(mark, overridden) {
   return `<span class="mark-with-status"><span>${formatMark(mark)}</span>${overridden ? overrideIndicator() : ""}</span>`;
 }
@@ -1692,7 +1737,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong></td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>${printKey}<p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -1717,7 +1762,7 @@ function renderCohortPrint() {
         return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong></td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>${printKey}<p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational and does not affect the mark. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Lateness is informational and does not affect the mark. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 window.addEventListener("beforeprint", renderCohortPrint);

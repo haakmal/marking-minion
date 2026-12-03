@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.7.3">v1.7.3</span>
+          <span class="version-label" aria-label="Version 1.7.4">v1.7.4</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -152,6 +152,7 @@
               <button type="button" id="rosterOverallView" aria-pressed="false">Overall</button>
             </div>
           </div>
+          <div id="rosterIndicatorKey" aria-label="Roster indicator key"></div>
           <div class="student-entry-grid">
             <label>
               <span>Student name</span>
@@ -180,7 +181,7 @@
               >Add students from a Moodle class export.</span
             >
           </div>
-          <div class="student-table-wrap">
+          <div class="student-table-wrap" tabindex="0" aria-label="Scrollable student roster">
             <table class="student-table">
               <thead>
                 <tr>
@@ -194,7 +195,6 @@
               <tbody id="studentTableBody"></tbody>
             </table>
           </div>
-          <div id="rosterIndicatorKey" class="indicator-key roster-indicator-key" aria-label="Roster indicator key"></div>
         </section>
       </aside>
       <div class="workspace-column">
@@ -226,7 +226,7 @@
                 <div class="student-note-toolbar print-remove">
                   <label id="studentElpControl" class="student-elp-toggle" title="Equitable Learning Plan: reference only; no marking adjustments applied." hidden>
                     <input type="checkbox" id="studentElp" aria-label="Student has an Equitable Learning Plan" />
-                    <span>EP</span>
+                    <span>ELP</span>
                   </label>
                   <label id="studentWithdrawalControl" class="student-withdrawal-toggle" title="Applies from this assessment onward" hidden>
                     <input type="checkbox" id="studentWithdrawal" aria-label="Student withdrawn from course from this assessment onward" />
