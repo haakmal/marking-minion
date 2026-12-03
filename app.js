@@ -79,7 +79,7 @@ function migrateState(data) {
         id = ids.has(st.id) ? uid() : st.id || uid();
         identity.set(key, id);
         ids.add(id);
-        students.push({ id, name: st.name || "", studentId: st.studentId || "" });
+        students.push({ id, name: st.name || "", studentId: st.studentId || "", elp: st.elp === true });
       }
       marks[id] = { ...(st.marks || {}) };
       if (a.id === data.selectedAssignmentId && a.selectedStudentId === st.id) selectedStudentId = id;
@@ -149,8 +149,22 @@ function manualMark(student, assignment = currentAssignment()) {
 function hasOverride(student, assignment = currentAssignment()) {
   return manualMark(student, assignment) !== null;
 }
-function annotatedMark(mark, overridden) {
-  return formatMark(mark) + (overridden ? "*" : "");
+// Shared, text-based indicators replace the ambiguous * and † superscripts.
+// These are presentation helpers only; they never change the stored mark.
+function statusLabel(kind, text, description) {
+  return `<span class="status-label status-label--${kind}" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}">${text}</span>`;
+}
+function individualIndicator() {
+  return statusLabel("individual", "IND", "Individually marked within a group");
+}
+function elpIndicator() {
+  return statusLabel("elp", "ELP", "Equitable Learning Plan recorded");
+}
+function overrideIndicator() {
+  return statusLabel("override", "OVR", "Manually overridden assessment mark");
+}
+function markedValueHtml(mark, overridden) {
+  return `<span class="mark-with-status"><span>${formatMark(mark)}</span>${overridden ? overrideIndicator() : ""}</span>`;
 }
 function studentMarks(student, assignment = currentAssignment()) {
   return effectiveMarks(student, assignment);
@@ -383,24 +397,21 @@ function renderStudents() {
     const timing = latenessText(student, assignment);
     const isIndividual =
       rosterMode === "overall" ? state.assignments.some((a) => individuallyMarked(student, a)) : individuallyMarked(student, assignment);
-    const individualBadge = isIndividual
-      ? '<sup class="roster-individual" title="Individually marked within group" aria-label="Individually marked within group">†</sup>'
-      : "";
+    const individualBadge = isIndividual ? individualIndicator() : "";
+    const elpBadge = student.elp === true ? elpIndicator() : "";
     const noteBadge = (assignment.notes?.[student.id] || "").trim()
       ? '<span class="roster-note" title="Assessment note available" aria-label="Assessment note available"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M13 3v5h5"/><path d="m11 15 7-7 2 2-7 7-3 1z"/></svg></span>'
       : "";
-    const lateBadge = timing.startsWith("Late ")
-      ? `<span class="roster-late" title="${escapeHtml(timing)} after assessment deadline" aria-label="${escapeHtml(timing)} after assessment deadline">Late</span>`
-      : "";
+    const lateBadge = timing.startsWith("Late ") ? statusLabel("late", "Late", `${timing} after assessment deadline`) : "";
     if (student.id === state.selectedStudentId) {
       row.classList.add("active");
       row.setAttribute("aria-selected", "true");
     }
     row.innerHTML = `
-      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${noteBadge}${lateBadge}</span>${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
+      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isComplete(student, a) ? formatMark(calculateStudent(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
       <td>${escapeHtml(student.studentId || "—")}</td>
-      <td class="numeric">${mark === null ? "—" : annotatedMark(mark, overridden)}${isIndividual ? '<sup class="roster-individual" title="Individual group mark">†</sup>' : ""}</td>
-      <td>${grade === null ? "—" : `<span class="roster-grade grade-${grade.toLowerCase()}">${grade}${overridden ? "*" : ""}</span>`}</td>
+      <td class="numeric">${mark === null ? "—" : markedValueHtml(mark, overridden)}</td>
+      <td>${grade === null ? "—" : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`}</td>
       <td><div class="row-actions"><button type="button" class="remove-student danger" aria-label="Remove student" title="Remove student">×</button></div></td>
     `;
 
@@ -506,6 +517,10 @@ function renderMarking() {
   const assignment = currentAssignment();
   const student = currentStudent();
   updateCopyGradesAvailability(student, assignment);
+  const elpControl = document.getElementById("studentElpControl");
+  elpControl.hidden = !student;
+  document.getElementById("studentElp").checked = student?.elp === true;
+  document.getElementById("workspaceOverrideBadge").hidden = !student || !hasOverride(student, assignment);
 
   if (!student) {
     els.markingTitle.textContent = "Select a student";
@@ -532,7 +547,7 @@ function renderMarking() {
   // analytics, print record or combined assessment result.
   const selectedCount = assignment.criteria.filter((c) => bandByKey(studentMarks(student, assignment)[c.id])).length;
   const hasCalculatedResult = hasOverride(student, assignment) || selectedCount > 0;
-  els.overallMark.textContent = hasCalculatedResult ? annotatedMark(mark, hasOverride(student, assignment)) : "—";
+  els.overallMark.textContent = hasCalculatedResult ? formatMark(mark) : "—";
   els.overallGrade.textContent = completed
     ? gradeForMark(mark)
     : hasCalculatedResult
@@ -701,6 +716,15 @@ els.addCriterionBtn.addEventListener("click", () => {
   renderCriteria();
 });
 
+// ELP is a class-level student reference only, not an assessment or marking rule.
+document.getElementById("studentElp").addEventListener("change", (event) => {
+  const student = currentStudent();
+  if (!student) return;
+  student.elp = event.target.checked;
+  saveState();
+  renderStudents();
+});
+
 els.addStudentBtn.addEventListener("click", addStudent);
 els.studentName.addEventListener("keydown", (e) => {
   if (e.key === "Enter") addStudent();
@@ -722,7 +746,7 @@ function addStudent() {
     alert("This student ID is already in the class roster.");
     return;
   }
-  const student = { id: uid(), name, studentId };
+  const student = { id: uid(), name, studentId, elp: false };
   state.students.push(student);
   state.selectedStudentId = student.id;
   els.studentName.value = "";
@@ -976,6 +1000,8 @@ function validateImportedState(data) {
   for (const st of upgraded.students) {
     if (!st || typeof st.id !== "string" || !st.id || ids.has(st.id) || typeof st.name !== "string" || typeof st.studentId !== "string")
       throw new Error("Invalid student.");
+    if (st.elp !== undefined && typeof st.elp !== "boolean") throw new Error("Invalid student ELP flag.");
+    st.elp = st.elp === true; // Older sessions import as unflagged.
     ids.add(st.id);
   }
   const assignmentIds = new Set();
@@ -1177,7 +1203,7 @@ function renderGroupPanel(student, assessment) {
     ? members
         .map(
           (s) =>
-            `<span class="group-member"><span class="group-member-name">${escapeHtml(s.name || s.studentId)}${(group.individualIds || []).includes(s.id) ? '<sup class="individual-symbol" title="Individual mark">†</sup>' : ""}</span><button type="button" class="group-unlink" data-id="${s.id}" title="Unlink student" aria-label="Unlink ${escapeHtml(s.name)}">×</button></span>`,
+            `<span class="group-member"><span class="group-member-name">${escapeHtml(s.name || s.studentId)}${(group.individualIds || []).includes(s.id) ? individualIndicator() : ""}</span><button type="button" class="group-unlink" data-id="${s.id}" title="Unlink student" aria-label="Unlink ${escapeHtml(s.name)}">×</button></span>`,
         )
         .join("")
     : '<span class="section-note">None</span>';
@@ -1274,16 +1300,13 @@ function renderPriorMarks(student) {
     .map((a) => {
       const done = isComplete(student, a);
       const score = done ? calculateStudent(student, a) : null;
-      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${done ? `${annotatedMark(score, hasOverride(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
+      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${done ? `${markedValueHtml(score, hasOverride(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
     });
   const total = overallStudent(student);
   document.querySelector("#priorMarks").innerHTML = items.length
     ? `<div class="prior-title">Other assessments</div>${items.join("")}${
         total.ready
-          ? `<div class="prior-total">Class result <strong>${annotatedMark(
-              total.mark,
-              state.assignments.some((a) => hasOverride(student, a)),
-            )} / 100 · ${gradeForMark(total.mark)}</strong></div>`
+          ? `<div class="prior-total">Class result <strong>${formatMark(total.mark)} / 100 · ${gradeForMark(total.mark)}</strong></div>`
           : ""
       }`
     : "";
@@ -1498,7 +1521,7 @@ function renderCohortPrint() {
   const assessment = assessments.find((a) => a.id === scope) || currentAssignment();
   const el = document.getElementById("cohortPrint");
   const heading = `<h1>${all ? "Class marking summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")}${state.classPeriod ? ` · ${escapeHtml(state.classPeriod)}` : ""} · ${escapeHtml(String(state.classYear || new Date().getFullYear()))} · ${state.students.length} students · Printed ${new Date().toLocaleString("en-AU")}</p>${PRINT_ADVISORY}`;
-  const individualGlyph = '<sup class="print-individual-symbol" title="Individual mark within group">†</sup>';
+  // ELP and IND belong beside the name; OVR belongs only beside an overridden mark.
   const studentCells = (st, printedAssessment = null) => {
     const memberships = printedAssessment ? [printedAssessment] : assessments.filter((a) => a.type === "group" && studentGroup(st, a));
     const otherNames = [];
@@ -1513,7 +1536,8 @@ function renderCohortPrint() {
     }
     const individually = memberships.some((a) => individuallyMarked(st, a));
     const note = otherNames.length ? `<small class="print-group-note">Grouped with ${escapeHtml(otherNames.join(", "))}</small>` : "";
-    return `<td class="print-name-cell"><span class="print-name-text">${escapeHtml(st.name || "—")}${individually ? individualGlyph : ""}</span>${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
+    const indicators = `${individually ? individualIndicator() : ""}${st.elp === true ? elpIndicator() : ""}`;
+    return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
   };
   const gradeCell = (grade, late = "") =>
     `<td class="print-grade-cell"><span class="print-grade-main">${grade}</span>${late ? `<small class="print-late">${escapeHtml(late)}</small>` : ""}</td>`;
@@ -1543,18 +1567,17 @@ function renderCohortPrint() {
             const ready = isComplete(st, a);
             const score = ready ? calculateStudent(st, a) : null;
             const timing = latenessText(st, a);
-            const mark = ready ? annotatedMark(score, hasOverride(st, a)) + (individuallyMarked(st, a) ? individualGlyph : "") : "—";
+            const mark = ready ? markedValueHtml(score, hasOverride(st, a)) : "—";
             return `<td class="print-assessment-cell"><strong>${mark}</strong><small>Weight ${formatMark(a.weight)}%${ready ? ` · contributes ${formatMark((score * a.weight) / 100)}` : ""}</small>${timing !== "—" ? `<small class="print-late">${escapeHtml(timing)}</small>` : ""}</td>`;
           })
           .join("");
         const result = overallStudent(st);
-        const anyOverride = assessments.some((a) => hasOverride(st, a));
-        const overall = result.ready ? annotatedMark(result.mark, anyOverride) : "—";
-        const grade = result.ready ? `${gradeForMark(result.mark)}${anyOverride ? "*" : ""}` : "—";
+        const overall = result.ready ? formatMark(result.mark) : "—";
+        const grade = result.ready ? gradeForMark(result.mark) : "—";
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong></td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. * denotes a manual override. Group membership appears beneath names. † denotes an individual result within a group. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div><table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission lateness if recorded. Overall scores require all assessments to be graded and their weights to total 100%. OVR indicates a manual assessment-mark override; IND indicates individual marking within a group. ELP identifies a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath names. Lateness is informational only; no penalties or hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -1569,17 +1592,13 @@ function renderCohortPrint() {
             return `<td class="print-criterion-cell"><strong>${name}</strong><small>${formatMark((band.midpoint * c.weight) / 100)} marks</small></td>`;
           })
           .join("");
-        const mark = ready
-          ? annotatedMark(score, hasOverride(st, assessment)) + (individuallyMarked(st, assessment) ? individualGlyph : "")
-          : "—";
-        const grade = ready
-          ? `${gradeForMark(score)}${hasOverride(st, assessment) ? "*" : ""}${individuallyMarked(st, assessment) ? individualGlyph : ""}`
-          : "—";
+        const mark = ready ? markedValueHtml(score, hasOverride(st, assessment)) : "—";
+        const grade = ready ? gradeForMark(score) : "—";
         const timing = latenessText(st, assessment);
         return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong></td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. * identifies a manually overridden assessment mark; rubric selections are retained for reference only. Group membership appears beneath student names; † identifies an individual result within a group. Lateness is informational and does not affect the mark. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div><table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. OVR identifies a manually overridden assessment mark; rubric selections are retained for reference only. IND identifies an individual result within a group. ELP indicates a recorded Equitable Learning Plan; refer to authorised university records for applicable arrangements. Group membership appears beneath student names. Lateness is informational and does not affect the mark. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 window.addEventListener("beforeprint", renderCohortPrint);
@@ -1713,7 +1732,7 @@ rosterCsvFile.addEventListener("change", async () => {
         continue;
       }
       seen.add(id);
-      additions.push({ id: uid(), ...record });
+      additions.push({ id: uid(), ...record, elp: false });
     }
     if (!additions.length) {
       document.querySelector("#rosterImportStatus").textContent = `No new students — ${skipped} existing or duplicate IDs skipped.`;

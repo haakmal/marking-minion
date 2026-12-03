@@ -2591,63 +2591,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
 }
 
-/* v1.5.1: compact grade labels and unobtrusive lateness indicators. */
-@media screen {
-  .roster-column .student-table .roster-grade {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 2.4em;
-    padding: 2px 5px;
-    border: 1px solid var(--band-border);
-    background: var(--band-bg);
-    color: #111;
-    border-radius: 3px;
-    font-size: 0.88em;
-    font-weight: 600;
-    line-height: 1.3;
-    white-space: nowrap;
-  }
-  .roster-grade.grade-fl {
-    --band-bg: #f8e0e0;
-    --band-border: #dc9f9f;
-  }
-  .roster-grade.grade-ps {
-    --band-bg: #fcf0cb;
-    --band-border: #ddc88d;
-  }
-  .roster-grade.grade-cr {
-    --band-bg: #dcf0e4;
-    --band-border: #a8d2b7;
-  }
-  .roster-grade.grade-dn {
-    --band-bg: #dfeaf9;
-    --band-border: #adc6e7;
-  }
-  .roster-grade.grade-hd {
-    --band-bg: #eee3f8;
-    --band-border: #ccb4e3;
-  }
-  .roster-column .student-table .roster-late {
-    display: inline-block;
-    margin: 3px 0 0;
-    padding: 1px 4px;
-    border: 1px solid #d3d3d3;
-    border-radius: 3px;
-    background: #f3f3f3;
-    color: #333;
-    font-size: 0.7em;
-    font-weight: 500;
-    line-height: 1.3;
-    white-space: nowrap;
-    vertical-align: top;
-  }
-  .roster-student-name {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-}
-
 /* Print registers: stable identifiers and controlled name/grade wrapping. */
 @media print {
   .print-register-table td.print-id-cell {
@@ -2805,17 +2748,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   }
 }
 
-.roster-individual {
-  display: inline-block;
-  border: 1px solid #c9c9c9;
-  background: #f4f4f4;
-  color: #111;
-  padding: 1px 4px;
-  font-size: 0.7rem;
-  margin-left: 4px;
-  white-space: nowrap;
-}
-
 /* v1.6.1: group workspace follows submission timing panel rhythm */
 .group-panel {
   padding: var(--ui-panel-padding, 14px);
@@ -2888,18 +2820,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   margin: 10px 0 0;
   font-size: var(--ui-text-small);
 }
-.individual-symbol,
-.roster-individual {
-  font-size: 0.72em;
-  line-height: 0;
-  vertical-align: super;
-  font-weight: 700;
-  background: none;
-  border: 0;
-  padding: 0;
-  margin-left: 2px;
-  color: inherit;
-}
 
 /* Saved note: subtle visual indicator */
 .student-note-trigger.has-note {
@@ -2960,11 +2880,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     overflow-wrap: normal;
     word-break: normal;
   }
-  .print-register-table .print-individual-symbol {
-    font-size: 0.75em;
-    vertical-align: super;
-    line-height: 0;
-  }
   .print-register-table .print-name-heading,
   .print-register-table .print-name-cell {
     width: 20%;
@@ -3014,7 +2929,7 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   font-size: var(--ui-text-small, 0.78rem);
 }
 
-/* Put name, individual-mark dagger and lateness on the same roster line.
+/* Keep student indicators and lateness beside the name on one roster line.
    Long names still wrap without forcing the table columns to expand. */
 .roster-column .student-table .roster-student-line {
   display: inline;
@@ -3025,23 +2940,6 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 .roster-column .student-table .roster-student-name {
   display: inline;
   overflow-wrap: anywhere;
-}
-.roster-column .student-table .roster-individual {
-  display: inline;
-  margin-left: 2px;
-  vertical-align: super;
-}
-.roster-column .student-table .roster-late {
-  display: inline-block;
-  margin: 0 0 0 5px;
-  padding: 1px 5px;
-  background: #f8e0e0;
-  border: 1px solid #dc9f9f;
-  color: #111;
-  vertical-align: baseline;
-  white-space: nowrap;
-  font-size: 0.72em;
-  line-height: 1.35;
 }
 
 /* Assessment notes: compact addition beside the student heading; no change to marking columns. */
@@ -3757,4 +3655,116 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .app-header h1 {
     font-size: 1rem;
   }
+}
+
+
+/* v1.7.1 — one compact indicator system for roster, workspace and print. */
+.status-label {
+  --status-bg: #f2f2f2;
+  --status-border: #c7c7c7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid var(--status-border);
+  border-radius: 2px;
+  background: var(--status-bg);
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.status-label[hidden],
+.student-elp-toggle[hidden] {
+  display: none !important;
+}
+.status-label--grade { font-size: 0.76rem; min-width: 2.4em; padding: 2px 5px; }
+.status-label--grade.grade-fl,
+.status-label--late { --status-bg: #f8e0e0; --status-border: #dc9f9f; }
+.status-label--grade.grade-ps { --status-bg: #fcf0cb; --status-border: #ddc88d; }
+.status-label--grade.grade-cr { --status-bg: #dcf0e4; --status-border: #a8d2b7; }
+.status-label--grade.grade-dn { --status-bg: #dfeaf9; --status-border: #adc6e7; }
+.status-label--grade.grade-hd { --status-bg: #eee3f8; --status-border: #ccb4e3; }
+
+/* Student attributes stay with the name; manual overrides stay with marks. */
+.roster-column .student-table .roster-student-line > .status-label {
+  margin-left: 5px;
+}
+.mark-with-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.group-member-name .status-label { margin-left: 5px; }
+
+/* ELP is a reference flag, not a grading or lateness state. */
+.student-note-toolbar .student-elp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  margin-right: 5px;
+  border-right: 1px solid var(--line);
+  min-height: var(--ui-icon-size, 30px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.student-note-toolbar .student-elp-toggle input {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: #333;
+}
+.student-note-toolbar .student-elp-toggle > span {
+  display: inline;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--ui-text-small);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.workspace-grade-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+}
+.result-value-stack .workspace-grade-meta .overall-grade { margin: 0; }
+.workspace-override-badge { font-size: 0.58rem; padding: 0 3px; }
+
+@media print {
+  .print-register-table .print-name-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px;
+    min-width: 0;
+  }
+  .print-register-table .print-name-text { min-width: 0; max-width: 100%; }
+  .print-register-table .status-label {
+    font-size: 6.2pt;
+    line-height: 1.2;
+    padding: 0 3px;
+    background: #f2f2f2 !important;
+    border-color: #aaa;
+    color: #111;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-register-table .mark-with-status { gap: 2px; }
+  .print-register-table .mark-with-status .status-label { font-size: 6pt; padding: 0 2px; }
 }

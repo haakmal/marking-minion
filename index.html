@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.7.0">v1.7.0</span>
+          <span class="version-label" aria-label="Version 1.7.1">v1.7.1</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -222,6 +222,10 @@
               <div class="marking-student-heading">
                 <h2 id="markingTitle">Select a student</h2>
                 <div class="student-note-toolbar print-remove">
+                  <label id="studentElpControl" class="student-elp-toggle" title="Reference only. Does not apply marking adjustments." hidden>
+                    <input type="checkbox" id="studentElp" aria-label="Student has an Equitable Learning Plan" />
+                    <span>ELP</span>
+                  </label>
                   <button
                     id="studentNoteToggle"
                     class="student-note-trigger"
@@ -294,7 +298,10 @@
                       aria-label="Manual final assessment mark out of 100"
                       inputmode="decimal" />
                   </form>
-                  <span class="overall-grade" id="overallGrade">—</span>
+                  <div class="workspace-grade-meta">
+                    <span class="overall-grade" id="overallGrade">—</span>
+                    <span id="workspaceOverrideBadge" class="status-label status-label--override workspace-override-badge" title="Manually overridden final mark" hidden>OVR</span>
+                  </div>
                 </div>
                 <div class="override-controls print-remove" id="overrideControls" hidden>
                   <button
@@ -361,8 +368,7 @@
                 </div>
               </div>
               <label class="group-individual"
-                ><input id="groupIndividual" type="checkbox" /> Individual mark for this student
-                <sup class="individual-symbol" aria-label="Individual mark">†</sup></label
+                ><input id="groupIndividual" type="checkbox" /> Individual mark for this student</label
               >
             </section>
             <section class="late-panel print-remove" aria-labelledby="lateHeading">
