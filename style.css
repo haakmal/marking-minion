@@ -4368,3 +4368,74 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 /* Optional credit-bearing competency hurdle within a numerical hybrid course. */
 .grading-assessment-field .competency-credit-toggle { grid-column:1/-1; display:flex; align-items:center; gap:7px; font-size:var(--ui-text-small); font-weight:600; }
 .grading-assessment-field .competency-credit-toggle input { width:16px; height:16px; min-height:16px; margin:0; flex:none; }
+
+
+/* v1.9.1 - Progressive setup, quiet hurdle resolution, and competency parity. */
+@media screen {
+  .setup-panel .section-heading { margin-bottom: 10px; }
+  .setup-panel .section-heading .section-note { font-size: var(--ui-label-text); }
+  .setup-step { border: 1px solid var(--line); background: #fff; margin-top: 8px; }
+  .setup-step > summary, .setup-advanced > summary, .course-resolution-tools > summary {
+    cursor: pointer; list-style: none; display: flex; align-items: baseline; justify-content: space-between;
+    flex-wrap: wrap; gap: 5px 12px; font-weight: 700;
+  }
+  .setup-step > summary { padding: 11px 12px; font-size: var(--ui-text); }
+  .setup-step > summary::-webkit-details-marker,
+  .setup-advanced > summary::-webkit-details-marker,
+  .course-resolution-tools > summary::-webkit-details-marker { display: none; }
+  .setup-step > summary:hover, .setup-advanced > summary:hover, .course-resolution-tools > summary:hover { background: var(--hover); }
+  .setup-step[open] > summary { border-bottom: 1px solid var(--line); }
+  .setup-step summary small { font-size: var(--ui-label-text); color: var(--muted); font-weight: 500; }
+  .setup-step-body { padding: 12px; min-width: 0; }
+  .setup-step-body .assignment-toolbar { margin-top: 0; }
+  .setup-advanced { margin-top: 14px; border-top: 1px solid var(--line); }
+  .setup-advanced > summary { padding: 10px 0; color: var(--muted); font-size: var(--ui-text-small); }
+  .setup-advanced .grading-framework-field { margin: 0; border: 0; padding: 0; }
+  .setup-advanced.has-issues > summary small { color: var(--danger); }
+  .setup-advanced[open] .grading-framework-field { padding-top: 7px; }
+  .setup-step-body .grading-assessment-field { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .marking-criteria.layout-rows .band-options.is-competency { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .marking-criteria.layout-rows .band-options.is-competency .band-option > span {
+    min-height: 50px; gap: 2px; padding: 5px 8px; flex-direction: row; flex-wrap: wrap; justify-content: center;
+  }
+  .marking-criteria.layout-rows .band-options.is-competency .band-code { font-size: var(--ui-text); }
+  .marking-criteria.layout-rows .band-options.is-competency .band-midpoint { color: var(--muted); font-size: var(--ui-label-text); }
+  .marking-criteria.layout-rows .band-options.is-competency .band-option input:checked + span .band-midpoint { color: #333; }
+  .marking-criteria.layout-rows .band-options.is-competency .band-us { --band-bg: #f8e0e0; --band-hover: #faeeee; --band-border: #dc9f9f; }
+  .marking-criteria.layout-rows .band-options.is-competency .band-sy { --band-bg: #dcf0e4; --band-hover: #eef8f1; --band-border: #a8d2b7; }
+  .marking-item-score.competency-score-sy { color: #2e8060; font-weight: 650; }
+  .marking-item-score.competency-score-us { color: #9c2525; font-weight: 650; }
+  .course-outcome-panel { display: block; background: #fff; padding: 0; border: 1px solid var(--line); }
+  .course-outcome-panel > summary { cursor: pointer; list-style: none; padding: 11px 12px; }
+  .course-outcome-panel > summary::-webkit-details-marker { display: none; }
+  .course-outcome-panel > summary:hover { background: var(--hover); }
+  .course-outcome-panel[open] > summary { border-bottom: 1px solid var(--line); }
+  .course-outcome-top > strong { font-size: var(--ui-text); }
+  .course-outcome-status { color: var(--muted); border: 0; background: none; padding: 0; font-size: var(--ui-text-small); font-weight: 500; text-align: right; }
+  .course-outcome-status.has-warning { color: var(--danger); border: 0; background: transparent; }
+  .course-outcome-body { padding: 12px; display: grid; gap: 11px; }
+  .course-outcome-context { font-size: var(--ui-text-small); color: var(--muted); margin: 0; line-height: 1.45; }
+  .course-outcome-context[hidden] { display: none !important; }
+  .course-outcome-values { font-size: var(--ui-text-small); }
+  .course-resolution-tools { border-top: 1px solid var(--line); }
+  .course-resolution-tools > summary { padding: 9px 0; font-size: var(--ui-text-small); }
+  .course-resolution-body { padding-top: 6px; display: grid; gap: 10px; }
+  .course-history-drawer[hidden] { display: none !important; }
+  .mark-with-status.is-penalised { color: #9c2525; background: none; border: 0; border-radius: 0; padding: 0; }
+  .late-result.has-penalty, .late-penalty-detail { color: #9c2525; background: none; border: 0; box-shadow: none; }
+}
+@media screen and (max-width: 700px) {
+  .setup-step-body .grading-assessment-field { grid-template-columns: 1fr; }
+  .course-outcome-status { text-align: left; }
+}
+
+@media screen {
+  .setup-step .form-grid { grid-template-columns: 1fr; }
+  .setup-step .assessment-name-field { margin-bottom: 11px; }
+  .setup-step .assessment-name-field label { display:block; }
+  .setup-step .assessment-name-field input { width:100%; }
+  .setup-step > summary::after, .course-outcome-panel > summary::after { content:""; flex:none; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); margin:0 2px 2px 0; }
+  .setup-step[open] > summary::after, .course-outcome-panel[open] > summary::after { transform:rotate(225deg); margin:3px 2px 0 0; }
+  .setup-step > summary > small, .course-outcome-top > .course-outcome-status { margin-left:auto; }
+  .setup-step > summary:focus-visible, .course-outcome-panel > summary:focus-visible { outline:2px solid var(--ink); outline-offset:-2px; }
+}

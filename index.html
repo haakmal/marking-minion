@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.9.0">v1.9.0</span>
+          <span class="version-label" aria-label="Version 1.9.1">v1.9.1</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -55,24 +55,13 @@
               </div>
               <p class="section-note">Everything is saved automatically in this browser.</p>
             </div>
-            <div class="grading-framework-field">
-              <label for="courseFramework"><span>Course grading framework</span></label>
-              <select id="courseFramework" aria-label="Course grading framework">
-                <option value="numeric">Traditional numerical</option>
-                <option value="hybrid">Traditional numerical with competency hurdles</option>
-                <option value="sy">Successful (SY/FL) with competency hurdles</option>
-              </select>
-              <p class="section-note" id="frameworkHelp">This setting determines how course outcomes and hurdles are reported.</p>
-              <p class="warning" id="frameworkWarning" role="status" hidden></p>
-            </div>
-            <div class="form-grid two-col">
+            <details class="setup-step" id="setupClassStep" open>
+              <summary><span>01 / Class</span><small id="setupClassPreview">Class settings</small></summary>
+              <div class="setup-step-body">
+<div class="form-grid two-col">
               <label>
                 <span>Class name</span>
                 <input id="className" placeholder="e.g. DDES2150 Interaction Design 2" type="text" />
-              </label>
-              <label>
-                <span>Assessment name</span>
-                <input id="assignmentName" placeholder="e.g. AT2 Contextual Design Project" type="text" />
               </label>
             </div>
             <div class="class-period-row">
@@ -104,7 +93,31 @@
                 </label>
               </div>
             </div>
-            <div class="assignment-toolbar">
+                <details class="setup-advanced" id="setupFrameworkDetails">
+                  <summary>Course grading framework <small id="setupFrameworkPreview">Traditional numerical</small></summary>
+<div class="grading-framework-field">
+              <label for="courseFramework"><span>Course grading framework</span></label>
+              <select id="courseFramework" aria-label="Course grading framework">
+                <option value="numeric">Traditional numerical</option>
+                <option value="hybrid">Traditional numerical with competency hurdles</option>
+                <option value="sy">Successful (SY/FL) with competency hurdles</option>
+              </select>
+              <p class="section-note" id="frameworkHelp">This setting determines how course outcomes and hurdles are reported.</p>
+              <p class="warning" id="frameworkWarning" role="status" hidden></p>
+            </div>
+                </details>
+              </div>
+            </details>
+            <details class="setup-step" id="setupAssessmentStep">
+              <summary><span>02 / Assessment</span><small id="setupAssessmentPreview">Assessment settings</small></summary>
+              <div class="setup-step-body">
+                <div class="assessment-name-field">
+              <label>
+                <span>Assessment name</span>
+                <input id="assignmentName" placeholder="e.g. AT2 Contextual Design Project" type="text" />
+              </label>
+                </div>
+<div class="assignment-toolbar">
               <label class="grow">
                 <span>Saved assessments</span>
                 <select id="assignmentSelect"></select>
@@ -148,11 +161,13 @@
                 ><input type="datetime-local" id="lateDeadline" aria-label="Assessment submission deadline" /></label
               ><span class="section-note">Shared by all students in this assessment.</span>
             </div>
+              </div>
+            </details>
           </section>
           <section class="panel criteria-panel print-remove">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">Rubric</p>
+                <p class="eyebrow">03 / Rubric</p>
                 <h2>Criteria</h2>
               </div>
               <div class="weight-total" id="weightTotal">0 / 100%</div>
@@ -392,15 +407,23 @@
               <div><span>ID</span><strong id="printStudentId">—</strong></div>
             </div>
             <div class="prior-marks" id="priorMarks"></div>
-            <section class="course-outcome-panel print-remove" id="courseOutcomePanel" hidden aria-label="Student course outcome and hurdle resolutions">
-              <div class="course-outcome-top"><h3>Course outcome and hurdles</h3><span id="courseOutcomeStatus" class="course-outcome-status"></span></div>
-              <div class="course-outcome-values"><span id="courseCalculatedOutcome"></span><strong id="courseReportedOutcome"></strong></div>
-              <div id="courseHurdleList" class="course-hurdle-list"></div>
-              <div class="course-override-line"><label><span>Record an indicative course outcome</span><select id="courseOutcomeGrade"></select></label><button type="button" id="courseOutcomeApply">Record override</button><button type="button" id="courseOutcomeReset">Reset override</button></div>
-              <label class="course-override-note"><span>Optional explanation</span><input id="courseOutcomeNote" maxlength="2000" placeholder="Additional context (optional)" type="text" /></label>
-              <details class="course-history-drawer"><summary>Resolution history</summary><div id="courseResolutionHistory"></div></details>
-              <p class="section-note">Overrides are recorded locally with timestamps; the original assessment evidence is retained. Final decisions must be verified in Moodle.</p>
-            </section>
+            <details class="course-outcome-panel print-remove" id="courseOutcomePanel" hidden aria-label="Student course outcome and hurdle resolutions">
+              <summary class="course-outcome-top"><strong>Course outcome</strong><span id="courseOutcomeStatus" class="course-outcome-status"></span></summary>
+              <div class="course-outcome-body">
+                <p id="courseOutcomeContext" class="course-outcome-context"></p>
+                <div class="course-outcome-values"><span id="courseCalculatedOutcome"></span><strong id="courseReportedOutcome"></strong></div>
+                <div id="courseHurdleList" class="course-hurdle-list"></div>
+                <details class="course-resolution-tools" id="courseResolutionTools">
+                  <summary>Change course outcome</summary>
+                  <div class="course-resolution-body">
+                    <div class="course-override-line"><label><span>Record an indicative course outcome</span><select id="courseOutcomeGrade"></select></label><button type="button" id="courseOutcomeApply">Record override</button><button type="button" id="courseOutcomeReset">Reset override</button></div>
+                    <label class="course-override-note"><span>Optional explanation</span><input id="courseOutcomeNote" maxlength="2000" placeholder="Additional context (optional)" type="text" /></label>
+                  </div>
+                </details>
+                <details class="course-history-drawer" id="courseHistoryDrawer"><summary>Resolution history</summary><div id="courseResolutionHistory"></div></details>
+                <p class="section-note">Original assessment results and earlier decisions are retained. Moodle remains authoritative.</p>
+              </div>
+            </details>
             <div class="marking-criteria layout-rows" id="markingCriteria"></div>
             <section id="groupPanel" class="group-panel print-remove" hidden>
               <div class="group-panel-heading">
