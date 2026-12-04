@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.9.2">v1.9.2</span>
+          <span class="version-label" aria-label="Version 1.9.3">v1.9.3</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -414,7 +414,7 @@
                 <div class="course-outcome-values"><span id="courseCalculatedOutcome"></span><strong id="courseReportedOutcome"></strong></div>
                 <div id="courseHurdleList" class="course-hurdle-list"></div>
                 <details class="course-resolution-tools" id="courseResolutionTools">
-                  <summary>Change course outcome <span class="course-disclosure-hint">Expand to edit</span></summary>
+                  <summary><span class="course-decision-title">Change course outcome</span><span class="course-disclosure-hint">Manual decision · Expand to edit</span></summary>
                   <div class="course-resolution-body">
                     <div class="course-override-line"><label><span>Record an indicative course outcome</span><select id="courseOutcomeGrade"></select></label><button type="button" id="courseOutcomeApply">Record override</button><button type="button" id="courseOutcomeReset">Reset override</button></div>
                     <label class="course-override-note"><span>Optional explanation</span><input id="courseOutcomeNote" maxlength="2000" placeholder="Additional context (optional)" type="text" /></label>
@@ -431,13 +431,12 @@
                 <span id="groupStatus" class="section-note"></span>
               </div>
               <div class="group-controls">
-                <label class="group-individual"><input id="groupIndividual" type="checkbox" /> Individual mark for this student</label>
+                <label class="group-individual"><input id="groupIndividual" type="checkbox" /><span>Mark individually</span></label>
                 <div class="group-search-row">
-                  <span class="group-label">Add to group</span>
+                  <label class="group-label" for="groupSearch">Add to group</label>
                   <div class="group-add-controls">
-                    <label class="sr-only" for="groupSearch">Find student to add to group</label>
                     <input id="groupSearch" type="search" list="groupCandidates" placeholder="Name or ID"
-                      autocomplete="off" aria-label="Find student to add to group" />
+                      autocomplete="off" />
                     <datalist id="groupCandidates"></datalist>
                     <button id="groupAdd" type="button">Add</button>
                   </div>
