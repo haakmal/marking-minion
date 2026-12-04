@@ -5707,3 +5707,100 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   /* The report's chart/caption sections stay outside the assembled sheet. */
   .cohort-print .print-sheet { break-inside: avoid; page-break-inside: avoid; }
 }
+
+/* v1.9.7 — Superscript print references and measured graph/advisory placement.
+   All user-supplied colour customisations and v1.9.6 rules remain untouched. */
+.print-name-line .print-name-text > .print-annotation-ref {
+  display: inline;
+  vertical-align: super;
+  font-size: 6pt;
+  line-height: 0;
+  font-weight: 750;
+  letter-spacing: 0;
+  white-space: nowrap;
+  margin-left: 2px;
+}
+
+/* The off-screen page probe must measure the same chart typography, sizing,
+   margins and captions that the actual Edge print stylesheet will render. */
+.print-measure-content { display: flow-root; }
+.print-sheet-tail { display: flow-root; min-width: 0; }
+.print-sheet-tail .print-footnote {
+  font-size: 8pt;
+  line-height: 1.35;
+  margin: 10px 0 0;
+}
+.print-sheet-tail .print-chart-section {
+  display: block;
+  margin: 8mm 0 0;
+  padding: 0;
+  border: 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.print-sheet-tail .print-chart-section h2 {
+  font-size: 14pt;
+  font-weight: 700;
+  margin: 0 0 5mm;
+}
+.print-sheet-tail .print-chart-section figcaption p,
+.print-sheet-tail .print-chart-caption,
+.print-sheet-tail .print-chart-empty {
+  margin: 0 0 5mm;
+  font-size: 9pt;
+  line-height: 1.4;
+  color: #333;
+}
+.print-sheet-tail .print-chart-section svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 128mm;
+}
+.print-sheet-tail .print-chart-caption { margin-top: 5mm; }
+.print-sheet-tail .print-competency-chart-section { margin-top: 8mm; }
+.print-sheet-tail .print-competency-chart {
+  display: flex;
+  height: 15mm;
+  box-sizing: border-box;
+  width: 100%;
+}
+.print-sheet-tail .print-competency-legend {
+  display: flex;
+  gap: 12px;
+  margin-top: 4mm;
+  font-size: 9pt;
+}
+@media screen {
+  .print-measure-stage .print-sheet-tail { width: 100%; }
+  .print-measure-stage .print-sheet-tail .print-chart-section { width: 100%; }
+}
+@media print {
+  /* Do not strand the closing advisory and figures after a forced last-sheet
+     break. Every non-final sheet breaks; the last one ends naturally. */
+  .cohort-print .print-sheet--last {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  .cohort-print .print-sheet > .print-sheet-tail {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .cohort-print .print-sheet--supplement > .print-register-table { display: none; }
+  /* Endnotes in fallback/explicit endnotes mode begin in remaining space,
+     not unconditionally on a fresh physical sheet. */
+  .cohort-print .print-endnotes-section {
+    break-before: auto;
+    page-break-before: auto;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  .cohort-print .print-endnotes-section > h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .cohort-print .print-chart-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

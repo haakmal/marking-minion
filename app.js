@@ -2993,9 +2993,10 @@ function printEndnotesHtml(records, reason = "") {
   if (!content) return "";
   return `<section class="print-endnotes-section" aria-label="Notes and resolution endnotes"><h2>Referenced notes and resolutions</h2>${reason ? `<p class="print-annotation-continuation">${escapeHtml(reason)}</p>` : ""}${content}</section>`;
 }
-// The measurement stage uses the same annotation columns and table dimensions
-// as the printable sheet. Measure a *complete* page, not a sum of isolated rows:
-// table column allocation and two-column balancing both depend on neighbours.
+// Print pages are assembled as complete, measurable units. Besides the table and
+// student footnotes, the closing advisory and each complete chart figure are
+// independent segments. A figure includes its heading, legend and closing note;
+// none of those pieces may be separated during pagination.
 function printAnnotationMeasure(headHtml, table) {
   const stage = document.createElement("div");
   stage.className = "print-measure-stage";
@@ -3012,43 +3013,50 @@ function printAnnotationMeasure(headHtml, table) {
   stage.appendChild(heightProbe);
   const maxHeight = heightProbe.getBoundingClientRect().height || PRINT_PAGE_HEIGHT_MM * 3.78;
   const annotationCache = new Map();
+  const tailCache = new Map();
   return {
     maxHeight,
     headerHeight: (pageIndex) => pageIndex === 0 ? sheetHead : continueHead,
-    tableHeight: (pageRows) => renderHeight(`<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${pageRows.map((row) => row.outerHTML).join("")}</tbody></table>`),
+    tableHeight: (pageRows) => pageRows.length ? renderHeight(`<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${pageRows.map((row) => row.outerHTML).join("")}</tbody></table>`) : 0,
     annotationHeight: (pageRecords) => {
       if (!pageRecords.length) return 0;
       const key = pageRecords.map((record) => record.student.id).join("|");
       if (!annotationCache.has(key)) annotationCache.set(key, renderHeight(annotationBlockHtml(pageRecords)));
       return annotationCache.get(key);
     },
+    tailHeight: (segments) => {
+      if (!segments.length) return 0;
+      const key = segments.join("\n");
+      if (!tailCache.has(key)) tailCache.set(key, renderHeight(`<div class="print-sheet-tail">${key}</div>`));
+      return tailCache.get(key);
+    },
     close: () => stage.remove(),
   };
 }
 
-function paginatePrintAnnotations(headHtml, table, rows, annotationRecords) {
+function paginatePrintAnnotations(headHtml, table, rows, annotationRecords, tailSegments = []) {
   const measure = printAnnotationMeasure(headHtml, table);
   try {
-    // The physical print engine differs slightly from screen measurements.
-    // Reserve extra headroom for wrapping, borders, the sheet footer and Edge's
-    // print pagination rather than allowing a table to fragment into the next page.
-    const budget = measure.maxHeight * 0.88;
+    // Keep conservative room for Edge's differences between DOM measurement
+    // and A4-landscape printing. Only add a whole chart when it fits the page.
+    const budget = measure.maxHeight * 0.90;
+    const graphOnlyBudget = measure.maxHeight * 0.96;
+    const pageFooterAndGaps = 24;
     const estimatedTable = 44;
-    const pageFooterAndGaps = 24; // pixels: table spacing, annotation spacing, page number
-    const heightFor = (pageIndex, pageRows, pageAnnotations) =>
+    const heightFor = (pageIndex, pageRows, pageAnnotations, tail = []) =>
       (measure.headerHeight(pageIndex) || (pageIndex === 0 ? 110 : 34)) +
-      (measure.tableHeight(pageRows) || (estimatedTable + 39 * pageRows.length)) +
+      (pageRows.length ? (measure.tableHeight(pageRows) || (estimatedTable + 39 * pageRows.length)) : 0) +
       (measure.annotationHeight(pageAnnotations) || (pageAnnotations.length ? 36 * pageAnnotations.length : 0)) +
-      pageFooterAndGaps;
+      (tail.length ? (measure.tailHeight?.(tail) || 0) : 0) + pageFooterAndGaps;
     const pages = [];
-    let current = { rows: [], annotations: [] };
+    let current = { rows: [], annotations: [], tail: [] };
     for (let i = 0; i < rows.length; i++) {
       const candidateRows = current.rows.concat(rows[i]);
       const candidateNotes = annotationRecords[i].refs.length
         ? current.annotations.concat(annotationRecords[i]) : current.annotations;
       if (current.rows.length && heightFor(pages.length, candidateRows, candidateNotes) > budget) {
         pages.push(current);
-        current = { rows: [], annotations: [] };
+        current = { rows: [], annotations: [], tail: [] };
       }
       const nextRows = current.rows.concat(rows[i]);
       const nextNotes = annotationRecords[i].refs.length
@@ -3058,16 +3066,55 @@ function paginatePrintAnnotations(headHtml, table, rows, annotationRecords) {
       current.annotations = nextNotes;
     }
     if (current.rows.length) pages.push(current);
+    if (!pages.length) pages.push(current);
+
+    // Fill the actual remaining space on the last register page before making
+    // any additional pages. The advisory is one segment; each graph is another.
+    // Never split a graph from its caption or from its concluding explanation.
+    for (const segment of tailSegments) {
+      let page = pages[pages.length - 1];
+      const pageIndex = pages.length - 1;
+      if (heightFor(pageIndex, page.rows, page.annotations, page.tail.concat(segment)) > budget) {
+        page = { rows: [], annotations: [], tail: [] };
+        // A chart-only page has no dense table/footnotes: allow a smaller
+        // safety margin rather than falling back on an otherwise valid figure.
+        if (heightFor(pages.length, [], [], [segment]) > graphOnlyBudget) return null;
+        pages.push(page);
+      }
+      page.tail.push(segment);
+    }
     const headingTitle = state.className || "Class marking register";
     return pages.map((page, i) => {
       const pageHeading = i === 0 ? headHtml : `<div class="print-page-continuation"><strong>${escapeHtml(headingTitle)}</strong><span>Marking register · continued · Page ${i + 1}</span></div>`;
-      return `<section class="print-sheet" aria-label="Marking register page ${i + 1}"><div class="print-sheet-header">${pageHeading}</div>` +
-        `<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${page.rows.map((row) => row.outerHTML).join("")}</tbody></table>` +
+      const body = page.rows.length ? `<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${page.rows.map((row) => row.outerHTML).join("")}</tbody></table>` : "";
+      return `<section class="print-sheet${i === pages.length - 1 ? " print-sheet--last" : ""}${page.rows.length ? "" : " print-sheet--supplement"}" aria-label="Marking register page ${i + 1}"><div class="print-sheet-header">${pageHeading}</div>` +
+        body + (page.tail.length ? `<div class="print-sheet-tail">${page.tail.join("")}</div>` : "") +
         `${annotationBlockHtml(page.annotations)}<div class="print-sheet-number">Page ${i + 1} of ${pages.length}</div></section>`;
     }).join("");
   } finally {
     measure.close();
   }
+}
+
+// Put reference superscripts beside the actual name, before ELP/group badges.
+// Competency-framework rows use a text node; standard rows have a name span.
+function appendPrintNameReference(row, refs) {
+  if (!refs.length) return;
+  const line = row.querySelector(".print-name-line");
+  if (!line) return;
+  let name = line.querySelector(".print-name-text");
+  if (!name) {
+    const text = Array.from(line.childNodes).find((node) => node.nodeType === 3 && node.textContent.trim());
+    if (!text) return;
+    name = document.createElement("span");
+    name.className = "print-name-text";
+    line.replaceChild(name, text);
+    name.appendChild(text);
+  }
+  const sup = document.createElement("sup");
+  sup.className = "print-annotation-ref";
+  sup.textContent = refs.join(", ");
+  name.appendChild(sup);
 }
 function applyPrintAnnotations(scope) {
   const host = document.getElementById("cohortPrint");
@@ -3076,31 +3123,37 @@ function applyPrintAnnotations(scope) {
   // Remove all original inline detail rows even if neither option is checked.
   table.querySelectorAll("tr.print-student-note-row").forEach((row) => row.remove());
   const rows = Array.from(table.tBodies[0].rows);
-  if (!(printPrefs.notes || printPrefs.history)) return;
+  // Always paginate the register and charts in same-page mode, even when
+  // annotations are disabled. This lets the closing advisory and each whole
+  // graph occupy unused space rather than inheriting browser-only page breaks.
   const records = printAnnotationRecords(scope);
-  if (!records.some((record) => record.refs.length)) return;
+  const hasAnnotations = records.some((record) => record.refs.length);
   for (let i = 0; i < rows.length; i++) {
     const record = records[i];
     if (!record?.refs.length) continue;
-    const line = rows[i].querySelector(".print-name-line");
-    if (line) line.insertAdjacentHTML("beforeend", ` <sup class="print-annotation-ref">${record.refs.join(", ")}</sup>`);
+    appendPrintNameReference(rows[i], record.refs);
   }
   const nodes = Array.from(host.children);
   const index = nodes.indexOf(table);
   if (index < 0) return;
   const before = nodes.slice(0, index).map((v) => v.outerHTML).join("");
-  const after = nodes.slice(index + 1).map((v) => v.outerHTML).join("");
+  const tailSegments = nodes.slice(index + 1).map((v) => v.outerHTML);
   const placement = printPrefs.placement;
-  if (placement === "end") {
-    host.insertAdjacentHTML("beforeend", printEndnotesHtml(records));
+  if (placement === "end" && hasAnnotations) {
+    // Natural flow lets endnotes use space remaining beneath the register.
+    table.insertAdjacentHTML("afterend", printEndnotesHtml(records));
     return;
   }
-  const paged = paginatePrintAnnotations(before, table, rows, records);
+  const paged = paginatePrintAnnotations(before, table, rows, records, tailSegments);
   if (!paged) {
-    host.insertAdjacentHTML("beforeend", printEndnotesHtml(records, "Footnotes are collected here because the selected annotation content cannot safely fit beside its register row on a printed page."));
-    updatePrintOptionsHint("Some annotations were too long for same-page placement; endnotes used for this print.");
+    // A difficult page (including an unusually large graph) keeps native
+    // browser flow instead of forcing overflowing fixed-size print sheets.
+    if (hasAnnotations) {
+      table.insertAdjacentHTML("afterend", printEndnotesHtml(records, "Footnotes are collected here because the selected content cannot safely fit alongside its register page."));
+      updatePrintOptionsHint("Content exceeded a safe print page; endnotes and natural pagination used for this print.");
+    }
     return;
   }
-  host.innerHTML = `${paged}<div class="print-after-register">${after}</div>`;
-  updatePrintOptionsHint(`${records.filter((r) => r.refs.length).length} student annotations assigned to printed register pages. Check Edge print preview before saving.`);
+  host.innerHTML = paged;
+  if (hasAnnotations) updatePrintOptionsHint(`${records.filter((r) => r.refs.length).length} student annotations assigned to printed register pages. Check Edge print preview before saving.`);
 }
