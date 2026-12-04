@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.9.4">v1.9.4</span>
+          <span class="version-label" aria-label="Version 1.9.5">v1.9.5</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -33,6 +33,21 @@
               <option value="all">Class summary (all assessments)</option>
             </select>
           </label>
+          <details class="print-options print-remove" id="printOptions">
+            <summary aria-label="Configure printed notes and history">Options</summary>
+            <div class="print-options-menu" role="group" aria-label="Print content options">
+              <strong>Include in print</strong>
+              <label class="print-option-check"><input id="printIncludeNotes" type="checkbox" /> <span>Assessment notes</span></label>
+              <label class="print-option-check"><input id="printIncludeHistory" type="checkbox" /> <span>Resolution history</span></label>
+              <label class="print-option-placement" for="printAnnotationMode"><span>Annotation placement</span>
+                <select id="printAnnotationMode" aria-label="Where to print selected annotations">
+                  <option value="page">Same-page footnotes (experimental)</option>
+                  <option value="end">Endnotes (reliable fallback)</option>
+                </select>
+              </label>
+              <small id="printOptionsStatus">Notes and history are excluded by default.</small>
+            </div>
+          </details>
           <button id="printBtn" type="button" aria-label="Print selected report">Print</button>
         </div>
         <input type="file" id="importFile" accept=".json,application/json" hidden aria-label="Select saved session file" />

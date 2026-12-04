@@ -2381,7 +2381,7 @@ function renderFrameworkPrint(scope) {
   el.innerHTML = `${heading}${warning}${indicatorKeyHtml(true)}${table}${footnote}${chart}${competencyCharts}${compFooter}`;
 }
 
-function renderCohortPrint() {
+function renderBaseCohortPrint() {
   const scope = document.querySelector("#printScope").value;
   if (framework() !== "numeric" || state.assignments.some((a) => a.hurdle || isCompetency(a))) {
     renderFrameworkPrint(scope);
@@ -2492,7 +2492,19 @@ function renderCohortPrint() {
     el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5% of the original mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
-window.addEventListener("beforeprint", renderCohortPrint);
+// The complete print transformation is invoked both from the button and from
+// browser-initiated printing (Cmd/Ctrl+P). It never modifies assessment records.
+let lastPrintPreparedAt = 0;
+function renderCohortPrint() {
+  renderBaseCohortPrint();
+  applyPrintAnnotations(document.querySelector("#printScope").value);
+  lastPrintPreparedAt = Date.now();
+}
+window.addEventListener("beforeprint", () => {
+  // Print preview fires beforeprint a second time after a direct print click.
+  // Rebuilding then would discard the already-measured page layout.
+  if (Date.now() - lastPrintPreparedAt > 3000) renderCohortPrint();
+});
 
 // v8 navigation: keep one class roster across assignments.
 function stepNavigation(kind, delta) {
@@ -2877,3 +2889,205 @@ copyRubricGradesButton.addEventListener("click", async () => {
     }
   }
 });
+
+
+// v1.9.5 — Print annotations. This module operates only on the generated report.
+// Persistent rubric, note and resolution data are never edited or migrated.
+const PRINT_OPTIONS_KEY = "markingMinion.printPreferences.v1";
+const PRINT_PAGE_HEIGHT_MM = 182; // A4 landscape, 12 mm margins; 4 mm safety allowance.
+const PRINT_PAGE_WIDTH_MM = 273;
+const printPrefs = { notes: false, history: false, placement: "page" };
+function savePrintPrefs() {
+  try { localStorage.setItem(PRINT_OPTIONS_KEY, JSON.stringify(printPrefs)); } catch (_) { /* optional */ }
+}
+function loadPrintPrefs() {
+  try {
+    const loaded = JSON.parse(localStorage.getItem(PRINT_OPTIONS_KEY) || "null");
+    if (loaded && typeof loaded === "object") {
+      printPrefs.notes = loaded.notes === true;
+      printPrefs.history = loaded.history === true;
+      printPrefs.placement = loaded.placement === "end" ? "end" : "page";
+    }
+  } catch (_) { /* keep conservative defaults */ }
+  document.getElementById("printIncludeNotes").checked = printPrefs.notes;
+  document.getElementById("printIncludeHistory").checked = printPrefs.history;
+  document.getElementById("printAnnotationMode").value = printPrefs.placement;
+  updatePrintOptionsHint();
+}
+function updatePrintOptionsHint(message = "") {
+  const hasExtras = printPrefs.notes || printPrefs.history;
+  document.querySelector(".print-option-placement").hidden = !hasExtras;
+  const label = document.getElementById("printOptionsStatus");
+  label.textContent = message || (hasExtras
+    ? "Only selected annotations are included. Marking data stays unchanged."
+    : "Notes and history are excluded by default.");
+}
+for (const [id, key, prop] of [
+  ["printIncludeNotes", "notes", "checked"],
+  ["printIncludeHistory", "history", "checked"],
+  ["printAnnotationMode", "placement", "value"],
+]) {
+  document.getElementById(id).addEventListener("change", (event) => {
+    printPrefs[key] = event.target[prop];
+    savePrintPrefs();
+    updatePrintOptionsHint();
+  });
+}
+loadPrintPrefs();
+document.addEventListener("click", (event) => {
+  const details = document.getElementById("printOptions");
+  if (details.open && !details.contains(event.target)) details.open = false;
+});
+document.getElementById("printOptions").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary").focus(); }
+});
+
+// A student receives one numbered N reference for notes and one H reference
+// for their resolution history. Within either reference every event is retained.
+function printAnnotationRecords(scope) {
+  const all = scope === "all";
+  const assessments = all ? state.assignments : state.assignments.filter((a) => a.id === scope);
+  let noteNo = 0, historyNo = 0;
+  return state.students.map((student) => {
+    const notes = printPrefs.notes ? assessments.flatMap((a) => {
+      const value = a.notes?.[student.id];
+      return typeof value === "string" && value.trim()
+        ? [{ assessment: a.name || "Assessment", value: value.trim() }]
+        : [];
+    }) : [];
+    const history = printPrefs.history ? (resolutionRecord(student).history || [])
+      .filter((event) => all || event.assessmentId === scope)
+      .map((event) => ({
+        date: event.at ? new Date(event.at).toLocaleString("en-AU") : "Date not recorded",
+        description: event.description || event.action || "Manual resolution",
+        note: typeof event.note === "string" ? event.note.trim() : "",
+      })) : [];
+    const refs = [];
+    if (notes.length) refs.push(`N${++noteNo}`);
+    if (history.length) refs.push(`H${++historyNo}`);
+    return { student, notes, history, refs };
+  });
+}
+function annotationHtml(record) {
+  if (!record.refs.length) return "";
+  const name = escapeHtml(record.student.name || record.student.studentId || "Unnamed student");
+  const notesRef = record.refs.find((ref) => ref[0] === "N");
+  const historyRef = record.refs.find((ref) => ref[0] === "H");
+  let html = "";
+  if (notesRef) {
+    html += `<div class="print-annotation-item"><span class="print-annotation-code">${notesRef}</span><div class="print-annotation-detail"><strong>${name} · Assessment notes</strong>${record.notes.map((n) =>
+      `<p><strong>${escapeHtml(n.assessment)}:</strong> ${escapeHtml(n.value)}</p>`).join("")}</div></div>`;
+  }
+  if (historyRef) {
+    html += `<div class="print-annotation-item"><span class="print-annotation-code">${historyRef}</span><div class="print-annotation-detail"><strong>${name} · Resolution history</strong>${record.history.map((h) =>
+      `<p><span class="print-annotation-time">${escapeHtml(h.date)}</span> · ${escapeHtml(h.description)}${h.note ? ` <em>Note: ${escapeHtml(h.note)}</em>` : ""}</p>`).join("")}</div></div>`;
+  }
+  return html;
+}
+function annotationBlockHtml(records) {
+  const entries = records.map(annotationHtml).filter(Boolean).join("");
+  return entries ? `<aside class="print-page-annotations" aria-label="Referenced notes and resolution history"><h2>Notes and resolutions</h2>${entries}</aside>` : "";
+}
+function printEndnotesHtml(records, reason = "") {
+  const content = annotationBlockHtml(records);
+  if (!content) return "";
+  return `<section class="print-endnotes-section" aria-label="Notes and resolution endnotes"><h2>Referenced notes and resolutions</h2>${reason ? `<p class="print-annotation-continuation">${escapeHtml(reason)}</p>` : ""}${content}</section>`;
+}
+function printAnnotationMeasure(headHtml, table, rows, annotationRecords) {
+  const stage = document.createElement("div");
+  stage.className = "print-measure-stage";
+  stage.setAttribute("aria-hidden", "true");
+  document.body.appendChild(stage);
+  const renderHeight = (content) => {
+    stage.innerHTML = content;
+    return stage.firstElementChild?.getBoundingClientRect().height || 0;
+  };
+  try {
+    const shell = (content) => `<div class="print-measure-content">${content}</div>`;
+    const sheetHead = renderHeight(shell(headHtml));
+    const continueHead = renderHeight(shell(`<div class="print-page-continuation">Assessment marking register · continued</div>`));
+    const headRow = renderHeight(shell(`<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead></table>`));
+    const rowHeights = rows.map((row) => renderHeight(shell(`<table class="${table.className}"><tbody>${row.outerHTML}</tbody></table>`)));
+    const annotationHeights = annotationRecords.map((record) => record.refs.length ? renderHeight(shell(annotationBlockHtml([record]))) : 0);
+    // A note heading is shared by all student annotations on a page, not
+    // repeated for each student; account for that while packing rows.
+    const headingHeight = renderHeight(shell(`<aside class="print-page-annotations"><h2>Notes and resolutions</h2></aside>`));
+    const lengthProbe = document.createElement("div");
+    lengthProbe.style.height = `${PRINT_PAGE_HEIGHT_MM}mm`;
+    stage.appendChild(lengthProbe);
+    const maxHeight = lengthProbe.getBoundingClientRect().height || PRINT_PAGE_HEIGHT_MM * 3.78;
+    return { sheetHead, continueHead, headRow, rowHeights, annotationHeights, headingHeight, maxHeight };
+  } finally {
+    stage.remove();
+  }
+}
+
+function paginatePrintAnnotations(headHtml, table, rows, annotationRecords) {
+  const measurements = printAnnotationMeasure(headHtml, table, rows, annotationRecords);
+  const height = measurements.maxHeight;
+  const fallbackHeight = 0.96 * height;
+  const useHeight = (measured, estimate) => measured > 0 ? measured : estimate;
+  const headerSize = (page) => useHeight(page === 0 ? measurements.sheetHead : measurements.continueHead, page === 0 ? 110 : 34);
+  const tableHeaderSize = useHeight(measurements.headRow, 44);
+  const annotationHeadingSize = useHeight(measurements.headingHeight, 20);
+  const pages = [];
+  let current = { rows: [], annotations: [], used: headerSize(0) + tableHeaderSize };
+  for (let i = 0; i < rows.length; i++) {
+    const rowSize = useHeight(measurements.rowHeights[i], 39);
+    const noteSize = annotationRecords[i].refs.length ? Math.max(0, useHeight(measurements.annotationHeights[i], 60) - annotationHeadingSize) : 0;
+    const firstNoteHeading = !current.annotations.length && annotationRecords[i].refs.length ? annotationHeadingSize : 0;
+    const extra = rowSize + noteSize + firstNoteHeading;
+    if (current.rows.length && current.used + extra > fallbackHeight) {
+      pages.push(current);
+      current = { rows: [], annotations: [], used: headerSize(pages.length) + tableHeaderSize };
+    }
+    const freshHeading = !current.annotations.length && annotationRecords[i].refs.length ? annotationHeadingSize : 0;
+    if (current.used + rowSize + noteSize + freshHeading > fallbackHeight) return null;
+    current.rows.push(rows[i]);
+    if (annotationRecords[i].refs.length) current.annotations.push(annotationRecords[i]);
+    current.used += rowSize + noteSize + freshHeading;
+  }
+  if (current.rows.length) pages.push(current);
+  const headingTitle = state.className || "Class marking register";
+  return pages.map((page, i) => {
+    const pageHeading = i === 0 ? headHtml : `<div class="print-page-continuation"><strong>${escapeHtml(headingTitle)}</strong><span>Marking register · continued · Page ${i + 1}</span></div>`;
+    return `<section class="print-sheet" aria-label="Marking register page ${i + 1}"><div class="print-sheet-header">${pageHeading}</div>` +
+      `<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${page.rows.map((row) => row.outerHTML).join("")}</tbody></table>` +
+      `${annotationBlockHtml(page.annotations)}<div class="print-sheet-number">Page ${i + 1} of ${pages.length}</div></section>`;
+  }).join("");
+}
+function applyPrintAnnotations(scope) {
+  const host = document.getElementById("cohortPrint");
+  const table = host.querySelector(".print-register-table");
+  if (!table?.tBodies?.length) return;
+  // Remove all original inline detail rows even if neither option is checked.
+  table.querySelectorAll("tr.print-student-note-row").forEach((row) => row.remove());
+  const rows = Array.from(table.tBodies[0].rows);
+  if (!(printPrefs.notes || printPrefs.history)) return;
+  const records = printAnnotationRecords(scope);
+  if (!records.some((record) => record.refs.length)) return;
+  for (let i = 0; i < rows.length; i++) {
+    const record = records[i];
+    if (!record?.refs.length) continue;
+    const line = rows[i].querySelector(".print-name-line");
+    if (line) line.insertAdjacentHTML("beforeend", ` <sup class="print-annotation-ref">${record.refs.join(", ")}</sup>`);
+  }
+  const nodes = Array.from(host.children);
+  const index = nodes.indexOf(table);
+  if (index < 0) return;
+  const before = nodes.slice(0, index).map((v) => v.outerHTML).join("");
+  const after = nodes.slice(index + 1).map((v) => v.outerHTML).join("");
+  const placement = printPrefs.placement;
+  if (placement === "end") {
+    host.insertAdjacentHTML("beforeend", printEndnotesHtml(records));
+    return;
+  }
+  const paged = paginatePrintAnnotations(before, table, rows, records);
+  if (!paged) {
+    host.insertAdjacentHTML("beforeend", printEndnotesHtml(records, "Footnotes are collected here because the selected annotation content cannot safely fit beside its register row on a printed page."));
+    updatePrintOptionsHint("Some annotations were too long for same-page placement; endnotes used for this print.");
+    return;
+  }
+  host.innerHTML = `${paged}<div class="print-after-register">${after}</div>`;
+  updatePrintOptionsHint(`${records.filter((r) => r.refs.length).length} student annotations assigned to printed register pages. Check Edge print preview before saving.`);
+}
