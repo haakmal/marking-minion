@@ -2986,75 +2986,88 @@ function annotationHtml(record) {
 }
 function annotationBlockHtml(records) {
   const entries = records.map(annotationHtml).filter(Boolean).join("");
-  return entries ? `<aside class="print-page-annotations" aria-label="Referenced notes and resolution history"><h2>Notes and resolutions</h2>${entries}</aside>` : "";
+  return entries ? `<aside class="print-page-annotations" aria-label="Referenced notes and resolution history"><h2>Notes and resolutions</h2><div class="print-annotation-entries">${entries}</div></aside>` : "";
 }
 function printEndnotesHtml(records, reason = "") {
   const content = annotationBlockHtml(records);
   if (!content) return "";
   return `<section class="print-endnotes-section" aria-label="Notes and resolution endnotes"><h2>Referenced notes and resolutions</h2>${reason ? `<p class="print-annotation-continuation">${escapeHtml(reason)}</p>` : ""}${content}</section>`;
 }
-function printAnnotationMeasure(headHtml, table, rows, annotationRecords) {
+// The measurement stage uses the same annotation columns and table dimensions
+// as the printable sheet. Measure a *complete* page, not a sum of isolated rows:
+// table column allocation and two-column balancing both depend on neighbours.
+function printAnnotationMeasure(headHtml, table) {
   const stage = document.createElement("div");
   stage.className = "print-measure-stage";
   stage.setAttribute("aria-hidden", "true");
   document.body.appendChild(stage);
   const renderHeight = (content) => {
-    stage.innerHTML = content;
+    stage.innerHTML = `<div class="print-measure-content">${content}</div>`;
     return stage.firstElementChild?.getBoundingClientRect().height || 0;
   };
-  try {
-    const shell = (content) => `<div class="print-measure-content">${content}</div>`;
-    const sheetHead = renderHeight(shell(headHtml));
-    const continueHead = renderHeight(shell(`<div class="print-page-continuation">Assessment marking register · continued</div>`));
-    const headRow = renderHeight(shell(`<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead></table>`));
-    const rowHeights = rows.map((row) => renderHeight(shell(`<table class="${table.className}"><tbody>${row.outerHTML}</tbody></table>`)));
-    const annotationHeights = annotationRecords.map((record) => record.refs.length ? renderHeight(shell(annotationBlockHtml([record]))) : 0);
-    // A note heading is shared by all student annotations on a page, not
-    // repeated for each student; account for that while packing rows.
-    const headingHeight = renderHeight(shell(`<aside class="print-page-annotations"><h2>Notes and resolutions</h2></aside>`));
-    const lengthProbe = document.createElement("div");
-    lengthProbe.style.height = `${PRINT_PAGE_HEIGHT_MM}mm`;
-    stage.appendChild(lengthProbe);
-    const maxHeight = lengthProbe.getBoundingClientRect().height || PRINT_PAGE_HEIGHT_MM * 3.78;
-    return { sheetHead, continueHead, headRow, rowHeights, annotationHeights, headingHeight, maxHeight };
-  } finally {
-    stage.remove();
-  }
+  const sheetHead = renderHeight(headHtml);
+  const continueHead = renderHeight(`<div class="print-page-continuation"><strong>${escapeHtml(state.className || "Class marking register")}</strong><span>Marking register · continued</span></div>`);
+  const heightProbe = document.createElement("div");
+  heightProbe.style.height = `${PRINT_PAGE_HEIGHT_MM}mm`;
+  stage.appendChild(heightProbe);
+  const maxHeight = heightProbe.getBoundingClientRect().height || PRINT_PAGE_HEIGHT_MM * 3.78;
+  const annotationCache = new Map();
+  return {
+    maxHeight,
+    headerHeight: (pageIndex) => pageIndex === 0 ? sheetHead : continueHead,
+    tableHeight: (pageRows) => renderHeight(`<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${pageRows.map((row) => row.outerHTML).join("")}</tbody></table>`),
+    annotationHeight: (pageRecords) => {
+      if (!pageRecords.length) return 0;
+      const key = pageRecords.map((record) => record.student.id).join("|");
+      if (!annotationCache.has(key)) annotationCache.set(key, renderHeight(annotationBlockHtml(pageRecords)));
+      return annotationCache.get(key);
+    },
+    close: () => stage.remove(),
+  };
 }
 
 function paginatePrintAnnotations(headHtml, table, rows, annotationRecords) {
-  const measurements = printAnnotationMeasure(headHtml, table, rows, annotationRecords);
-  const height = measurements.maxHeight;
-  const fallbackHeight = 0.96 * height;
-  const useHeight = (measured, estimate) => measured > 0 ? measured : estimate;
-  const headerSize = (page) => useHeight(page === 0 ? measurements.sheetHead : measurements.continueHead, page === 0 ? 110 : 34);
-  const tableHeaderSize = useHeight(measurements.headRow, 44);
-  const annotationHeadingSize = useHeight(measurements.headingHeight, 20);
-  const pages = [];
-  let current = { rows: [], annotations: [], used: headerSize(0) + tableHeaderSize };
-  for (let i = 0; i < rows.length; i++) {
-    const rowSize = useHeight(measurements.rowHeights[i], 39);
-    const noteSize = annotationRecords[i].refs.length ? Math.max(0, useHeight(measurements.annotationHeights[i], 60) - annotationHeadingSize) : 0;
-    const firstNoteHeading = !current.annotations.length && annotationRecords[i].refs.length ? annotationHeadingSize : 0;
-    const extra = rowSize + noteSize + firstNoteHeading;
-    if (current.rows.length && current.used + extra > fallbackHeight) {
-      pages.push(current);
-      current = { rows: [], annotations: [], used: headerSize(pages.length) + tableHeaderSize };
+  const measure = printAnnotationMeasure(headHtml, table);
+  try {
+    // The physical print engine differs slightly from screen measurements.
+    // Reserve extra headroom for wrapping, borders, the sheet footer and Edge's
+    // print pagination rather than allowing a table to fragment into the next page.
+    const budget = measure.maxHeight * 0.88;
+    const estimatedTable = 44;
+    const pageFooterAndGaps = 24; // pixels: table spacing, annotation spacing, page number
+    const heightFor = (pageIndex, pageRows, pageAnnotations) =>
+      (measure.headerHeight(pageIndex) || (pageIndex === 0 ? 110 : 34)) +
+      (measure.tableHeight(pageRows) || (estimatedTable + 39 * pageRows.length)) +
+      (measure.annotationHeight(pageAnnotations) || (pageAnnotations.length ? 36 * pageAnnotations.length : 0)) +
+      pageFooterAndGaps;
+    const pages = [];
+    let current = { rows: [], annotations: [] };
+    for (let i = 0; i < rows.length; i++) {
+      const candidateRows = current.rows.concat(rows[i]);
+      const candidateNotes = annotationRecords[i].refs.length
+        ? current.annotations.concat(annotationRecords[i]) : current.annotations;
+      if (current.rows.length && heightFor(pages.length, candidateRows, candidateNotes) > budget) {
+        pages.push(current);
+        current = { rows: [], annotations: [] };
+      }
+      const nextRows = current.rows.concat(rows[i]);
+      const nextNotes = annotationRecords[i].refs.length
+        ? current.annotations.concat(annotationRecords[i]) : current.annotations;
+      if (heightFor(pages.length, nextRows, nextNotes) > budget) return null;
+      current.rows = nextRows;
+      current.annotations = nextNotes;
     }
-    const freshHeading = !current.annotations.length && annotationRecords[i].refs.length ? annotationHeadingSize : 0;
-    if (current.used + rowSize + noteSize + freshHeading > fallbackHeight) return null;
-    current.rows.push(rows[i]);
-    if (annotationRecords[i].refs.length) current.annotations.push(annotationRecords[i]);
-    current.used += rowSize + noteSize + freshHeading;
+    if (current.rows.length) pages.push(current);
+    const headingTitle = state.className || "Class marking register";
+    return pages.map((page, i) => {
+      const pageHeading = i === 0 ? headHtml : `<div class="print-page-continuation"><strong>${escapeHtml(headingTitle)}</strong><span>Marking register · continued · Page ${i + 1}</span></div>`;
+      return `<section class="print-sheet" aria-label="Marking register page ${i + 1}"><div class="print-sheet-header">${pageHeading}</div>` +
+        `<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${page.rows.map((row) => row.outerHTML).join("")}</tbody></table>` +
+        `${annotationBlockHtml(page.annotations)}<div class="print-sheet-number">Page ${i + 1} of ${pages.length}</div></section>`;
+    }).join("");
+  } finally {
+    measure.close();
   }
-  if (current.rows.length) pages.push(current);
-  const headingTitle = state.className || "Class marking register";
-  return pages.map((page, i) => {
-    const pageHeading = i === 0 ? headHtml : `<div class="print-page-continuation"><strong>${escapeHtml(headingTitle)}</strong><span>Marking register · continued · Page ${i + 1}</span></div>`;
-    return `<section class="print-sheet" aria-label="Marking register page ${i + 1}"><div class="print-sheet-header">${pageHeading}</div>` +
-      `<table class="${table.className}"><thead>${table.tHead.innerHTML}</thead><tbody>${page.rows.map((row) => row.outerHTML).join("")}</tbody></table>` +
-      `${annotationBlockHtml(page.annotations)}<div class="print-sheet-number">Page ${i + 1} of ${pages.length}</div></section>`;
-  }).join("");
 }
 function applyPrintAnnotations(scope) {
   const host = document.getElementById("cohortPrint");

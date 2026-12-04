@@ -5651,3 +5651,59 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .cohort-print .print-annotation-continuation { font-size: 8pt; color: #555; }
   .cohort-print .print-after-register { break-before: auto; }
 }
+
+/* v1.9.6 — Compact landscape page footnotes; no changes to user colour rules.
+   Shared by the off-screen measurement stage and the printed page. */
+.print-page-annotations {
+  font-size: 6pt;
+  line-height: 1.22;
+}
+.print-page-annotations h2 {
+  padding-top: 3px;
+  margin-bottom: 3px;
+  font-size: 7pt;
+}
+.print-page-annotations .print-annotation-entries {
+  columns: 2;
+  column-gap: 6mm;
+  column-rule: 1px solid #d9d9d9;
+}
+.print-page-annotations .print-annotation-item {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 3px;
+  padding: 1px 0 2px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+.print-page-annotations .print-annotation-detail p {
+  margin: 1px 0 2px;
+  line-height: 1.22;
+}
+/* Endnotes remain a single readable column; two columns are for page footnotes. */
+.print-endnotes-section .print-page-annotations .print-annotation-entries {
+  columns: 1;
+  column-rule: 0;
+}
+@media screen {
+  /* Model print's annotation typography and column width exactly while packing. */
+  .print-measure-stage .print-page-annotations { width: 100%; padding-top: 5px; }
+  .print-measure-stage .print-page-annotations h2 { margin-top: 0; }
+  .print-measure-stage .print-register-table { margin-top: 5px; }
+  .print-measure-stage .print-register-table .print-name-heading,
+  .print-measure-stage .print-register-table .print-name-cell { width: 20%; }
+  .print-measure-stage .print-register-table.print-framework-table .print-name-heading,
+  .print-measure-stage .print-register-table.print-framework-table .print-name-cell { width: 14%; }
+  .print-measure-stage .print-register-table.print-framework-table .print-id-heading { width: 8%; }
+  .print-measure-stage .print-register-table.print-framework-table .print-hurdle-heading,
+  .print-measure-stage .print-register-table.print-framework-table .print-hurdle-cell { width: 17%; }
+  .print-measure-stage .print-register-table .print-id-cell { white-space: nowrap; }
+}
+@media print {
+  .cohort-print .print-sheet > .print-page-annotations {
+    padding-top: 4px;
+  }
+  /* The report's chart/caption sections stay outside the assembled sheet. */
+  .cohort-print .print-sheet { break-inside: avoid; page-break-inside: avoid; }
+}
