@@ -121,7 +121,7 @@ function framework() { return state.courseFramework || "numeric"; }
 function isCompetency(assessment) { return assessment?.gradingSystem === "competency"; }
 function assessmentBands(assessment) {
   return isCompetency(assessment) ? [
-    { key: "US", label: "Unsatisfactory", short: "US", midpoint: 0 },
+    { key: "US", label: "Unsatisfactory", short: "UF", midpoint: 0 },
     { key: "SY", label: "Satisfactory", short: "SY", midpoint: 100 },
   ] : BANDS;
 }
@@ -165,7 +165,7 @@ function competencyResult(student, assessment) {
   const score = calculateStudent(student, assessment); // internal 0–100 only; never a WAM mark
   const threshold = Number(assessment.competencyThreshold ?? 100);
   const met = assessment.competencyRule === "threshold" ? score >= threshold : values.every((v) => v.key === "SY");
-  return { ready: true, score, grade: met ? "SY" : "US", met };
+  return { ready: true, score, grade: met ? "SY" : "UF", met };
 }
 // Hurdle waivers and grade overrides never modify assessment evidence.
 function resolutionRecord(student) {
@@ -664,7 +664,7 @@ function renderGradingSetup() {
   document.getElementById("hurdleMinimumWrap").hidden = isCompetency(a) || !a.hurdle;
   document.querySelector(".assessment-weight-row").hidden = framework() === "sy" || (isCompetency(a) && !a.competencyCredit);
   document.getElementById("gradingSystemHelp").textContent = isCompetency(a)
-    ? (a.competencyCredit && framework() === "hybrid" ? "A satisfactory result awards the full configured assessment weight to the numerical course total; an unsatisfactory result awards zero. No numeric late penalty applies." : "Choose US or SY for each criterion. The configured competency rule determines the assessment outcome. No numerical late deduction applies.")
+    ? (a.competencyCredit && framework() === "hybrid" ? "A satisfactory result awards the full configured assessment weight to the numerical course total; an unsatisfactory result awards zero. No numeric late penalty applies." : "Choose UF (unsatisfactory) or SY for each criterion. The configured competency rule determines the assessment outcome. No numerical late deduction applies.")
     : "Numerical rubric marks contribute to the course total according to assessment weight.";
   document.getElementById("frameworkHelp").textContent = framework() === "sy"
     ? "SY/FL course: every assessment must be a competency hurdle; no numerical course result or WAM mark."
@@ -1020,7 +1020,7 @@ function renderMarking() {
     ? (competencyGrade || (hasCalculatedResult ? "…" : "—"))
     : hasCalculatedResult ? formatMark(mark) : "—";
   els.overallGrade.textContent = withdrawn ? "Withdrawn" : competency
-    ? (completed ? `${selectedCount} of ${assignment.criteria.length} criteria marked` : `In progress - ${selectedCount} of ${assignment.criteria.length} marked`)
+    ? (completed ? "" : "In progress")
     : completed ? gradeForMark(mark) : hasCalculatedResult ? `${gradeForMark(mark)} · In progress` : "In progress";
   document.getElementById("overallResult").classList.toggle("is-competency-result", competency);
   updateOverrideControls(student, assignment);
@@ -1410,7 +1410,7 @@ function renderCompetencyAnalytics(assessment) {
   const heading = `${name}: ${sy} satisfactory, ${us} unsatisfactory/review, ${pending} incomplete.`;
   analyticsNote.textContent = `${heading} Competency outcomes are reported separately from numerical course marks.`;
   analyticsChart.innerHTML = `<div class="competency-chart" role="img" aria-label="${escapeHtml(heading)}"><span class="competency-chart-sy" style="flex:${sy}"></span><span class="competency-chart-us" style="flex:${us}"></span><span class="competency-chart-pending" style="flex:${pending}"></span></div>`;
-  gradeCounts.innerHTML = `<span class="grade-count grade-sy">SY ${sy}</span><span class="grade-count grade-us">US / review ${us}</span><span class="grade-count">Incomplete ${pending}</span>`;
+  gradeCounts.innerHTML = `<span class="grade-count grade-sy">SY ${sy}</span><span class="grade-count grade-uf">UF / review ${us}</span><span class="grade-count">Incomplete ${pending}</span>`;
   distributionBtn.disabled = true;
   curveBtn.disabled = true;
   distributionBtn.setAttribute("aria-pressed", "false");
@@ -2270,6 +2270,26 @@ function printableMarkDistribution(assessment, allAssessments) {
 }
 
 
+// The same competency counts that drive on-screen analytics are rendered in print,
+// not forced through the numerical (10-bin/normal-curve) distribution chart.
+function printableCompetencyDistribution(assessment) {
+  const active = state.students.filter((student) => !isWithdrawn(student, assessment));
+  const complete = active.filter((student) => isComplete(student, assessment));
+  const sy = complete.filter((student) => competencyResult(student, assessment).grade === "SY").length;
+  const uf = complete.length - sy;
+  const pending = active.length - complete.length;
+  const count = active.length;
+  const pct = (value) => count ? ((value / count) * 100).toFixed(4) : "0";
+  const title = `${assessment.name || "Assessment"} — competency outcomes`;
+  const summary = `${sy} SY · ${uf} UF · ${pending} in progress · ${count} active students`;
+  const segments = [["sy", sy, "SY"], ["uf", uf, "UF"], ["pending", pending, "In progress"]]
+    .filter(([, n]) => n > 0)
+    .map(([kind, n, label]) => `<span class="print-competency-chart-${kind}" style="width:${pct(n)}%" title="${label}: ${n}"></span>`).join("");
+  const bars = count ? `<div class="print-competency-chart" role="img" aria-label="${escapeHtml(summary)}">${segments}</div>`
+    : `<p class="print-chart-empty">No active students available to plot.</p>`;
+  return `<figure class="print-chart-section print-competency-chart-section"><figcaption><h2>${escapeHtml(title)}</h2><p>${escapeHtml(summary)}</p></figcaption>${bars}<div class="print-competency-legend"><span><i class="print-competency-key-sy" aria-hidden="true"></i> SY ${sy}</span><span><i class="print-competency-key-uf" aria-hidden="true"></i> UF ${uf}</span><span><i class="print-competency-key-pending" aria-hidden="true"></i> In progress ${pending}</span></div><p class="print-chart-caption">Outcomes for complete competency rubrics; withdrawn students are excluded. This is a categorical distribution, not a numerical mark curve.</p></figure>`;
+}
+
 // Reports for mixed or competency frameworks are distinct from the numerical register.
 // Numerical course totals never incorporate internal competency points.
 function renderFrameworkPrint(scope) {
@@ -2288,7 +2308,7 @@ function renderFrameworkPrint(scope) {
     const badges = `${st.elp ? elpIndicator() : ""}${groups.some((a) => individuallyMarked(st, a)) ? individualIndicator() : ""}`;
     return `<td class="print-name-cell"><span class="print-name-line">${escapeHtml(st.name || "Unnamed student")} ${badges}</span>${members.length ? `<small class="print-group-note">Grouped with ${escapeHtml(members.join(", "))}</small>` : ""}</td><td>${escapeHtml(st.studentId || "—")}</td>`;
   };
-  const gradeLabel = (grade) => grade === "—" ? "—" : `<span class="${grade === "SY" ? "print-competency-sy" : grade === "US" || grade === "Hurdle not met" ? "print-competency-us" : ""}">${escapeHtml(grade)}</span>`;
+  const gradeLabel = (grade) => grade === "—" ? "—" : `<span class="${grade === "SY" ? "print-competency-sy" : grade === "UF" || grade === "US" || grade === "Hurdle not met" ? "print-competency-us" : ""}">${escapeHtml(grade)}</span>`;
   const assessmentCell = (st, a) => {
     if (isWithdrawn(st, a)) return '<td class="print-assessment-cell">Withdrawn</td>';
     if (!isComplete(st, a)) return '<td class="print-assessment-cell">In progress</td>';
@@ -2326,7 +2346,7 @@ function renderFrameworkPrint(scope) {
       const grade = result.grade;
       return `<tr>${nameCells(st, assessments)}${assessments.map((a) => assessmentCell(st, a)).join("")}<td class="print-overall-cell"><strong>${mark}</strong></td><td class="print-grade-cell"><strong>${gradeLabel(grade)}</strong>${result.override ? '<small class="print-override-flag">OV · manual outcome</small>' : ""}${result.overrideReview ? '<small>Review after marking changes</small>' : ""}</td><td class="print-hurdle-cell">${hurdleCell(st)}</td></tr>${printHistory(st, assessments.length + 5)}`;
     }).join("");
-    table = `<table class="print-register-table print-summary-table"><thead><tr><th>Name</th><th>ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${isCompetency(a) ? (a.competencyCredit ? `Competency course credit · ${formatMark(a.weight)}%` : "Competency · no course weighting") : `${formatMark(a.weight)}% course weight`}${a.hurdle ? " · Hurdle" : ""}</small></th>`).join("")}<th>Numerical course mark</th><th>Reported outcome</th><th>Hurdles</th></tr></thead><tbody>${rows}</tbody></table>`;
+    table = `<table class="print-register-table print-summary-table print-framework-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${isCompetency(a) ? (a.competencyCredit ? `Competency course credit · ${formatMark(a.weight)}%` : "Competency · no course weighting") : `${formatMark(a.weight)}% course weight`}${a.hurdle ? " · Hurdle" : ""}</small></th>`).join("")}<th>Numerical course mark</th><th>Reported outcome</th><th class="print-hurdle-heading">Hurdles</th></tr></thead><tbody>${rows}</tbody></table>`;
   } else {
     const rows = state.students.map((st) => {
       const withdrawn = isWithdrawn(st, assessment);
@@ -2341,15 +2361,19 @@ function renderFrameworkPrint(scope) {
       const hlabel = hurdle ? (hurdle.waiver ? "Waived" : !hurdle.ready ? "Pending" : hurdle.actual ? "Met" : "Not met") : "Not a hurdle";
       return `<tr>${nameCells(st, [assessment])}${bands}${isCompetency(assessment) ? "" : `<td class="print-overall-cell">${overall}</td>`}<td class="print-grade-cell">${gradeLabel(outcome)}</td><td class="print-hurdle-cell">${hlabel}${latenessText(st, assessment) !== "—" ? `<small>${escapeHtml(latenessText(st, assessment))}${isCompetency(assessment) ? " · no numeric penalty" : ""}</small>` : ""}</td></tr>${printHistory(st, assessment.criteria.length + (isCompetency(assessment) ? 4 : 5))}`;
     }).join("");
-    table = `<table class="print-register-table print-assessment-table"><thead><tr><th>Name</th><th>ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}${isCompetency(assessment) ? "" : "<th>Mark /100</th>"}<th>Outcome</th><th>Hurdle / timing</th></tr></thead><tbody>${rows}</tbody></table>`;
+    table = `<table class="print-register-table print-assessment-table print-framework-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}${isCompetency(assessment) ? "" : "<th>Mark /100</th>"}<th>Outcome</th><th class="print-hurdle-heading">Hurdle / timing</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
-  const footnote = `<p class="print-footnote">Competency outcomes are SY/US, not numerical course marks. In hybrid courses, a credit-bearing task awards its configured course contribution for SY and zero for US. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual course resolutions remain separate from original rubric evidence. Numerical late penalties apply to numerically graded assessments only. All results are indicative; verify against Moodle and approved course rules.</p>`;
+  const footnote = `<p class="print-footnote">Competency selections are shown as SY/UF and are not numerical course marks. In these rubrics UF denotes an unsatisfactory selection; an official UF course grade requires a separate course outcome decision. In hybrid courses, credit-bearing competency tasks award their configured course contribution for SY and zero otherwise. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual resolutions preserve original rubric evidence. Numerical late penalties apply to numerically graded assessments only. All results are indicative; verify against Moodle and approved course rules.</p>`;
   const numericReport = framework() !== "sy" && (all || !isCompetency(assessment));
-  const chart = numericReport ? printableMarkDistribution(assessment, all) : '';
+  const chart = numericReport ? printableMarkDistribution(assessment, all) : "";
+  const competencyCharts = (all ? assessments.filter(isCompetency) : isCompetency(assessment) ? [assessment] : [])
+    .map((item) => printableCompetencyDistribution(item)).join("");
   const competencyCount = state.students.filter((st) => !hasWithdrawn(st)).map((st) => all ? courseOutcome(st).grade : competencyResult(st, assessment).grade);
   const syCount = competencyCount.filter((grade) => grade === "SY").length;
-  const compFooter = numericReport ? "" : `<div class="print-competency-summary"><h2>Competency outcomes</h2><p>SY ${syCount} · US or hurdle review ${competencyCount.filter((v) => v === "US" || v === "Hurdle not met").length} · Pending ${competencyCount.filter((v) => v === null || v === "—").length}</p></div>`;
-  el.innerHTML = `${heading}${warning}${indicatorKeyHtml(true)}${table}${footnote}${chart}${compFooter}`;
+  const compNotMetCount = competencyCount.filter((v) => ["UF", "US", "FL", "Hurdle not met"].includes(v)).length;
+  const compPendingCount = competencyCount.filter((v) => v === null || v === "—" || v === "In progress").length;
+  const compFooter = numericReport ? "" : `<div class="print-competency-summary"><h2>Competency outcomes</h2><p>SY ${syCount} · UF or hurdle review ${compNotMetCount} · Pending ${compPendingCount}</p></div>`;
+  el.innerHTML = `${heading}${warning}${indicatorKeyHtml(true)}${table}${footnote}${chart}${competencyCharts}${compFooter}`;
 }
 
 function renderCohortPrint() {

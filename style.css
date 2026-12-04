@@ -4439,3 +4439,99 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .setup-step > summary > small, .course-outcome-top > .course-outcome-status { margin-left:auto; }
   .setup-step > summary:focus-visible, .course-outcome-panel > summary:focus-visible { outline:2px solid var(--ink); outline-offset:-2px; }
 }
+
+/* v1.9.2 - Printed competency distributions and unclipped hurdle columns. */
+@media print {
+  .print-register-table.print-framework-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+  }
+  .print-register-table.print-framework-table th,
+  .print-register-table.print-framework-table td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    white-space: normal;
+    padding: 4px 5px;
+  }
+  .print-register-table.print-framework-table th small,
+  .print-register-table.print-framework-table td small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .print-register-table.print-framework-table .print-name-heading,
+  .print-register-table.print-framework-table .print-name-cell { width: 14%; }
+  .print-register-table.print-framework-table .print-id-heading { width: 8%; }
+  .print-register-table.print-framework-table .print-hurdle-heading,
+  .print-register-table.print-framework-table .print-hurdle-cell { width: 17%; }
+  .print-register-table.print-framework-table .print-hurdle-cell {
+    font-size: 7.4pt;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .print-register-table.print-framework-table .print-hurdle-break {
+    height: 0;
+    margin: 4px 0;
+  }
+  .print-competency-chart-section { margin-top: 8mm; }
+  .print-competency-chart {
+    width: 100%; display: flex; height: 15mm;
+    overflow: hidden; border: 1px solid #999; box-sizing: border-box;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .print-competency-chart > span { display: block; height: 100%; flex: 0 0 auto; }
+  .print-competency-chart-sy { background: #dcf0e4 !important; }
+  .print-competency-chart-uf { background: #f8e0e0 !important; }
+  .print-competency-chart-pending { background: #dedede !important; }
+  .print-competency-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 9pt; margin-top: 4mm; }
+  .print-competency-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+  .print-competency-legend i { width: 10px; height: 10px; display: inline-block; border: 1px solid #aaa; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .print-competency-key-sy { background: #dcf0e4 !important; }
+  .print-competency-key-uf { background: #f8e0e0 !important; }
+  .print-competency-key-pending { background: #dedede !important; }
+}
+/* Competency visual label UF; the persisted criterion key remains US for import compatibility. */
+.status-label--grade.grade-uf { background:#f8e0e0; border:1px solid #dc9f9f; color:#111; padding:1px 4px; }
+.grade-count.grade-uf { --band-bg: #f8e0e0; --band-border:#dc9f9f; }
+@media screen {
+  .marking-criteria.layout-rows .band-options.is-competency .band-us { --band-bg: #f8e0e0; --band-hover: #faeeee; --band-border: #dc9f9f; }
+  .workspace-column .analytics-panel > summary,
+  .course-outcome-panel > summary { background: #f0f0f0; }
+  .course-resolution-tools > summary,
+  .course-history-drawer > summary { background: #f3f3f3; }
+  .course-resolution-tools > summary,
+  .course-history-drawer > summary { padding: 10px 12px; }
+  .course-resolution-tools > summary { border: 1px solid var(--line); align-items: center; }
+  .course-resolution-tools[open] > summary { border-bottom-color: transparent; }
+  .course-history-drawer { padding: 0; }
+  .course-history-drawer > summary { border: 1px solid var(--line); }
+  .course-history-drawer[open] > summary { border-bottom-color: transparent; }
+  .course-resolution-body, .course-history-drawer #courseResolutionHistory { border:1px solid var(--line); border-top:0; padding: 10px 12px; background:#fff; }
+  .course-resolution-tools > summary::after,
+  .course-history-drawer > summary::after {
+    content:""; width:7px; height:7px; border-right:1.5px solid currentColor;
+    border-bottom:1.5px solid currentColor; transform:rotate(45deg); margin-left:8px;
+    flex:none;
+  }
+  .course-resolution-tools[open] > summary::after,
+  .course-history-drawer[open] > summary::after { transform: rotate(225deg); }
+  .course-disclosure-hint { margin-left:auto; color:var(--muted); font-size:var(--ui-label-text); font-weight:400; }
+  .course-resolution-tools[open] .course-disclosure-hint { display:none; }
+  .course-resolution-tools > summary:focus-visible,
+  .course-history-drawer > summary:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  .course-resolution-tools > summary:hover,
+  .course-history-drawer > summary:hover { background:#e7e7e7; }
+  .group-panel .group-controls { display:flex; align-items:center; gap:8px 18px; flex-wrap:wrap; margin:0 0 10px; }
+  .group-panel .group-controls .group-individual { margin:0; flex:0 1 auto; min-height:30px; }
+  .group-panel .group-controls .group-search-row { display:inline-flex; align-items:center; justify-content:flex-start; gap:7px; margin:0; flex:0 1 auto; }
+  .group-panel .group-controls .group-label { white-space:nowrap; }
+  .group-panel .group-controls .group-add-controls { margin:0; flex:0 1 245px; min-width:0; gap:5px; }
+  .group-panel .group-controls .group-add-controls input { width:170px; min-width:120px; }
+}
+@media screen and (max-width:650px) {
+  .group-panel .group-controls .group-search-row { flex-wrap:wrap; }
+  .group-panel .group-controls .group-add-controls { flex:1 1 auto; }
+  .group-panel .group-controls .group-add-controls input { width:min(50vw,220px); }
+}
