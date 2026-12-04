@@ -4751,3 +4751,113 @@ button.danger:not(#resetBtn):not(:disabled):hover,
 @media screen {
   .course-resolution-tools > summary::after { margin-left: auto; }
 }
+
+
+/* v1.9.4 - Stronger disclosures, contextual unmet-hurdle warning, and
+   cohesive manual-outcome decision surface. Screen-only; print unchanged. */
+@media screen {
+  /* A neutral header that reads clearly against the #f5f5f5 page and white panels. */
+  .setup-region .configuration-drawer > summary,
+  .setup-step > summary,
+  .setup-advanced > summary,
+  .workspace-column .analytics-panel > summary,
+  .course-outcome-panel > summary,
+  .course-history-drawer > summary {
+    background: #dedede;
+    color: #171717;
+  }
+  .setup-region .configuration-drawer > summary:hover,
+  .setup-step > summary:hover,
+  .setup-advanced > summary:hover,
+  .workspace-column .analytics-panel > summary:hover,
+  .course-outcome-panel > summary:hover,
+  .course-history-drawer > summary:hover {
+    background: #cdcdcd;
+  }
+
+  /* A course hurdle is red only when its requirement is still unmet. */
+  .course-outcome-panel.has-unmet-hurdle { border-color: #dc9f9f; }
+  .course-outcome-panel.has-unmet-hurdle > summary {
+    background: #f8e0e0;
+    color: #7a1717;
+    box-shadow: inset 4px 0 0 #9c2525;
+  }
+  .course-outcome-panel.has-unmet-hurdle > summary:hover { background: #f1cccc; }
+  .course-outcome-panel.has-unmet-hurdle .course-outcome-status {
+    color: #7a1717;
+    font-weight: 700;
+  }
+  .course-outcome-context.has-unmet-hurdle { color: #7a1717; }
+  .course-hurdle-row.is-unmet-hurdle {
+    background: #fff0f0;
+    box-shadow: inset 3px 0 0 #9c2525;
+    padding: 9px 10px;
+  }
+  .course-hurdle-row.is-unmet-hurdle strong,
+  .course-hurdle-row.is-unmet-hurdle small {
+    color: #7a1717;
+  }
+
+  /* The complete manual override editor remains charcoal, not just its heading. */
+  .course-resolution-tools {
+    background: #303030;
+    border: 1px solid #303030;
+  }
+  .course-resolution-tools > summary {
+    background: #292929;
+    border: 0;
+    color: #fff;
+    gap: 6px 12px;
+    padding: 13px 14px;
+  }
+  .course-resolution-tools > summary:hover { background: #414141; }
+  .course-resolution-tools[open] > summary { border-bottom: 1px solid #575757; }
+  /* Keeping the hint and the arrow in one group avoids a stranded middle label. */
+  .course-resolution-tools > summary::after { content: none; }
+  .course-resolution-tools .course-decision-meta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-left: auto;
+    flex: none;
+  }
+  .course-resolution-tools .course-decision-meta .course-disclosure-hint {
+    margin: 0;
+    color: #dedede;
+    white-space: nowrap;
+  }
+  .course-resolution-tools .course-decision-meta::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    margin: 0 2px 3px 0;
+  }
+  .course-resolution-tools[open] .course-decision-meta::after {
+    transform: rotate(225deg);
+    margin: 3px 2px 0 0;
+  }
+  .course-resolution-tools .course-resolution-body {
+    background: #303030;
+    color: #fff;
+    border: 0;
+    padding: 13px 14px 14px;
+  }
+  .course-resolution-tools .course-resolution-body label > span {
+    color: #ededed;
+  }
+  .course-resolution-tools .course-resolution-body input,
+  .course-resolution-tools .course-resolution-body select {
+    background: #fff;
+    color: #111;
+    border-color: #bdbdbd;
+  }
+}
+@media screen and (max-width: 470px) {
+  .course-resolution-tools > summary { flex-wrap: wrap; }
+  .course-resolution-tools .course-decision-meta { margin-left: auto; }
+}

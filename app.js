@@ -1947,6 +1947,9 @@ function renderCourseOutcome(student) {
   const missed = (outcome.unmet || []).map((h) => h.assessment.name || "Unnamed assessment");
   const waiting = outcome.hurdles.filter((h) => !h.ready && !h.waiver).map((h) => h.assessment.name || "Unnamed assessment");
   const waived = outcome.hurdles.filter((h) => h.waiver).map((h) => h.assessment.name || "Unnamed assessment");
+  // Warning styling belongs to unresolved, actually unmet hurdles only,
+  // including when a manual course outcome has subsequently been recorded.
+  panel.classList.toggle("has-unmet-hurdle", missed.length > 0);
   status.textContent = outcome.withdrawn ? "Withdrawn" : outcome.issues?.length ? "Check course setup"
     : outcome.overrideReview || outcome.hurdles.some((h) => h.needsReview) ? "Previous decision needs review"
     : missed.length ? `Hurdle not met: ${missed.join(", ")}${outcome.override ? " (manual outcome)" : ""}`
@@ -1964,13 +1967,15 @@ function renderCourseOutcome(student) {
     : waiting.length ? `Required assessment${waiting.length > 1 ? "s are" : " is"} still awaiting results: ${waiting.join(", ")}.`
     : outcome.issues?.length ? "Review the course setup to calculate an indicative outcome." : "";
   context.hidden = !context.textContent;
+  context.classList.toggle("has-unmet-hurdle", missed.length > 0);
   const list = document.getElementById("courseHurdleList");
   list.innerHTML = outcome.hurdles.length ? outcome.hurdles.map((h) => {
     const result = h.ready ? (isCompetency(h.assessment) ? competencyResult(student, h.assessment).grade : formatMark(finalAssessmentMark(student, h.assessment))) : null;
     const label = h.waiver ? `Waived (original: ${result || "pending"})${h.needsReview ? " - review needed" : ""}` : !h.ready ? "Awaiting result" : h.actual ? "Met" : `Not met${result ? ` (${result})` : ""}`;
     const action = h.waiver ? "Restore" : h.ready && !h.actual ? "Waive" : "";
     const note = h.waiver?.note ? `<small>${escapeHtml(h.waiver.note)}</small>` : "";
-    return `<div class="course-hurdle-row"><span><strong>${escapeHtml(h.assessment.name)}</strong><small>${escapeHtml(label)}</small>${note}</span>${action && !outcome.withdrawn ? `<button type="button" data-hurdle="${escapeHtml(h.assessment.id)}" title="${escapeHtml(action + " hurdle requirement")}">${action}</button>` : ""}</div>`;
+    const unmetClass = h.ready && !h.actual && !h.waiver ? " is-unmet-hurdle" : "";
+    return `<div class="course-hurdle-row${unmetClass}"><span><strong>${escapeHtml(h.assessment.name)}</strong><small>${escapeHtml(label)}</small>${note}</span>${action && !outcome.withdrawn ? `<button type="button" data-hurdle="${escapeHtml(h.assessment.id)}" title="${escapeHtml(action + " hurdle requirement")}">${action}</button>` : ""}</div>`;
   }).join("") : '<p class="section-note">No required hurdles configured.</p>';
   const selector = document.getElementById("courseOutcomeGrade");
   const allowed = COURSE_GRADES[framework()];
