@@ -4305,3 +4305,66 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .group-table th:nth-child(3) { width: 30%; }
   .group-table th:nth-child(4) { width: 10%; }
 }
+
+
+/* v1.9 — competency grading and inspectable course hurdle resolutions.
+   Appended rather than rewriting the user's existing v1.8.2 styles. */
+.grading-framework-field { border-bottom: 1px solid var(--line); margin-bottom: 14px; padding-bottom: 12px; }
+.grading-framework-field select { max-width: 100%; }
+.grading-framework-field .section-note, .grading-assessment-field .section-note { margin-top: 7px; line-height: 1.4; }
+.grading-framework-field .warning { font-size: var(--ui-text-small); line-height: 1.45; margin-top: 8px; }
+.grading-assessment-field { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.grading-assessment-field > .section-note { grid-column: 1/-1; }
+.grading-assessment-field .hurdle-toggle { display:flex; align-items:center; gap:7px; font-weight: 600; font-size: var(--ui-text-small); }
+.grading-assessment-field .hurdle-toggle input { width:16px; height:16px; min-height:16px; margin:0; flex:none; }
+.competency-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-column:1/-1; gap:10px; }
+.grading-assessment-field .numeric-hurdle-minimum { grid-column:1/-1; max-width:230px; }
+.grading-assessment-field [hidden], .course-outcome-panel[hidden] { display:none !important; }
+#overallResult.is-competency-result .overall-mark { letter-spacing:-0.035em; font-size:clamp(1.5rem,1.7vw,2.1rem); }
+.course-outcome-panel { margin: 10px 0; padding: 12px; border:1px solid var(--line); background:#fbfbfb; display:grid; gap:9px; font-size:var(--ui-text-small); }
+.course-outcome-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.course-outcome-top h3 { font-size:0.88rem; margin:0; }
+.course-outcome-status { border:1px solid #ccc; padding:3px 7px; background:#eee; font-weight:700; }
+.course-outcome-status.has-warning { border-color:#dc9f9f; background:#f8e0e0; }
+.course-outcome-values { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; font-variant-numeric:tabular-nums; }
+.course-outcome-values strong { font-weight:750; }
+.course-hurdle-list { display:grid; border-top:1px solid var(--line); }
+.course-hurdle-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); }
+.course-hurdle-row > span { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.course-hurdle-row small { color:var(--muted); }
+.course-hurdle-row button { min-height:28px; white-space:normal; font-size:0.73rem; padding:3px 7px; }
+.course-override-line { display:flex; align-items:end; gap:6px; flex-wrap:wrap; }
+.course-override-line label { flex:1 1 185px; }
+.course-override-line button { min-height:36px; padding:3px 8px; font-size:0.77rem; }
+.course-override-note { max-width:100%; }
+.course-history-drawer { border-top:1px solid var(--line); padding-top:6px; }
+.course-history-drawer summary { cursor:pointer; font-weight:650; }
+.course-history-event { padding:7px 0; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
+.course-history-event small { color:var(--muted); }
+.hurdle-roster-flag { color:#831d1d; font-size:0.75rem; font-weight:700; }
+.status-label--grade.grade-sy, .print-competency-sy { background:#dcf0e4; border:1px solid #a8d2b7; color:#111; padding:1px 4px; }
+.status-label--grade.grade-us, .print-competency-us { background:#f8e0e0; border:1px solid #dc9f9f; color:#111; padding:1px 4px; }
+.competency-chart { display:flex; height:27px; width:100%; border:1px solid var(--line); overflow:hidden; }
+.competency-chart-sy { background:#dcf0e4; }
+.competency-chart-us { background:#f8e0e0; }
+.competency-chart-pending { background:#dedede; }
+.competency-chart > span[style="flex:0"] { display:none; }
+@media screen and (max-width:700px) {
+  .grading-assessment-field { grid-template-columns:1fr; }
+  .competency-options { grid-template-columns:1fr; }
+  .course-override-line label { flex-basis:100%; }
+}
+@media print {
+  .print-hurdle-cell small { display:block; margin-top:4px; }
+  .print-hurdle-break { display:block; border-top:1px solid #ddd; margin:3px 0; }
+  .print-competency-sy, .print-competency-us { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .print-configuration-warning { border:1px solid #a33; padding:6px; }
+  .print-competency-summary { margin-top:14px; break-inside:avoid; }
+  .print-competency-summary h2 { font-size:12pt; margin-bottom:5px; }
+}
+
+.roster-outcome-pending { font-size:var(--ui-text-small); color:var(--muted); }
+
+/* Optional credit-bearing competency hurdle within a numerical hybrid course. */
+.grading-assessment-field .competency-credit-toggle { grid-column:1/-1; display:flex; align-items:center; gap:7px; font-size:var(--ui-text-small); font-weight:600; }
+.grading-assessment-field .competency-credit-toggle input { width:16px; height:16px; min-height:16px; margin:0; flex:none; }

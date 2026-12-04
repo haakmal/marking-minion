@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.8.2">v1.8.2</span>
+          <span class="version-label" aria-label="Version 1.9.0">v1.9.0</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -54,6 +54,16 @@
                 <h2>Class and assessment</h2>
               </div>
               <p class="section-note">Everything is saved automatically in this browser.</p>
+            </div>
+            <div class="grading-framework-field">
+              <label for="courseFramework"><span>Course grading framework</span></label>
+              <select id="courseFramework" aria-label="Course grading framework">
+                <option value="numeric">Traditional numerical</option>
+                <option value="hybrid">Traditional numerical with competency hurdles</option>
+                <option value="sy">Successful (SY/FL) with competency hurdles</option>
+              </select>
+              <p class="section-note" id="frameworkHelp">This setting determines how course outcomes and hurdles are reported.</p>
+              <p class="warning" id="frameworkWarning" role="status" hidden></p>
             </div>
             <div class="form-grid two-col">
               <label>
@@ -116,6 +126,21 @@
                   <option value="group">Group</option>
                 </select></label
               ><span class="section-note">Group assessments share rubric marks unless individual marking is enabled.</span>
+            </div>
+            <div class="grading-assessment-field">
+              <label><span>Rubric grading system</span>
+                <select id="assessmentGradingSystem"><option value="standard">Standard (FL–HD)</option><option value="competency">Competency (US / SY)</option></select>
+              </label>
+              <label class="hurdle-toggle"><input id="assessmentHurdle" type="checkbox" /> Required course hurdle</label>
+              <label class="competency-credit-toggle" id="competencyCreditWrap" hidden><input id="competencyCredit" type="checkbox" /> Award course points when SY (hybrid only)</label>
+              <div class="competency-options" id="competencyOptions" hidden>
+                <label><span>Competency rule</span>
+                  <select id="competencyRule"><option value="all">All criteria must be SY</option><option value="threshold">Weighted score threshold</option></select>
+                </label>
+                <label id="competencyThresholdWrap" hidden><span>Minimum SY threshold (%)</span><input id="competencyThreshold" type="number" min="1" max="100" step="1" value="100" /></label>
+              </div>
+              <label class="numeric-hurdle-minimum" id="hurdleMinimumWrap" hidden><span>Minimum hurdle mark (%)</span><input id="hurdleMinimum" type="number" min="0" max="100" step="1" value="50" /></label>
+              <p class="section-note" id="gradingSystemHelp">Numerical rubric points contribute to the course mark.</p>
             </div>
             <div class="assessment-deadline-field">
               <label
@@ -366,7 +391,16 @@
               <div><span>Student</span><strong id="printStudent">—</strong></div>
               <div><span>ID</span><strong id="printStudentId">—</strong></div>
             </div>
-            <div id="priorMarks" class="prior-marks"></div>
+            <div class="prior-marks" id="priorMarks"></div>
+            <section class="course-outcome-panel print-remove" id="courseOutcomePanel" hidden aria-label="Student course outcome and hurdle resolutions">
+              <div class="course-outcome-top"><h3>Course outcome and hurdles</h3><span id="courseOutcomeStatus" class="course-outcome-status"></span></div>
+              <div class="course-outcome-values"><span id="courseCalculatedOutcome"></span><strong id="courseReportedOutcome"></strong></div>
+              <div id="courseHurdleList" class="course-hurdle-list"></div>
+              <div class="course-override-line"><label><span>Record an indicative course outcome</span><select id="courseOutcomeGrade"></select></label><button type="button" id="courseOutcomeApply">Record override</button><button type="button" id="courseOutcomeReset">Reset override</button></div>
+              <label class="course-override-note"><span>Optional explanation</span><input id="courseOutcomeNote" maxlength="2000" placeholder="Additional context (optional)" type="text" /></label>
+              <details class="course-history-drawer"><summary>Resolution history</summary><div id="courseResolutionHistory"></div></details>
+              <p class="section-note">Overrides are recorded locally with timestamps; the original assessment evidence is retained. Final decisions must be verified in Moodle.</p>
+            </section>
             <div class="marking-criteria layout-rows" id="markingCriteria"></div>
             <section id="groupPanel" class="group-panel print-remove" hidden>
               <div class="group-panel-heading">
@@ -406,7 +440,7 @@
                 /></label>
               </div>
               <p id="latePenaltyDetail" class="late-penalty-detail" hidden></p>
-              <p class="late-hint">Indicative automatic late deduction. Verify the deadline, any approved extensions and Moodle before finalising grades.</p>
+              <p class="late-hint" id="lateHint">Indicative automatic late deduction. Verify the deadline, any approved extensions and Moodle before finalising grades.</p>
             </section>
           </div>
         </section>
@@ -417,7 +451,7 @@
               <div class="chart-controls">
                 <select id="analyticsScope" aria-label="Analytics scope">
                   <option value="current">Current assessment</option>
-                  <option value="overall">Combined class grade</option>
+                  <option value="overall">Combined course outcomes</option>
                 </select>
                 <div class="chart-mode-switch" role="group" aria-label="Chart display">
                   <button class="is-current" id="distributionBtn" type="button" aria-pressed="true">Distribution</button>

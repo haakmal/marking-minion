@@ -26,6 +26,12 @@ function createAssignment(name = "Assessment 1") {
     weight: 100,
     criteria: structuredClone(DEFAULT_CRITERIA).map((c) => ({ ...c, id: uid() })),
     marks: {},
+    gradingSystem: "standard",
+    competencyCredit: false,
+    competencyRule: "all",
+    competencyThreshold: 100,
+    hurdle: false,
+    hurdleMinimum: 50,
   };
 }
 
@@ -33,6 +39,8 @@ function defaultState() {
   const assignment = createAssignment();
   return {
     className: "",
+    courseFramework: "numeric",
+    courseResolutions: {},
     classPeriod: "",
     classYear: new Date().getFullYear(),
     students: [],
@@ -59,6 +67,7 @@ function loadState() {
     const parsed = JSON.parse(raw);
     if (!parsed.assignments?.length) return defaultState();
     const migrated = migrateState(parsed);
+    hydrateGradingState(migrated);
     if (!Number.isInteger(migrated.classYear)) migrated.classYear = new Date().getFullYear();
     if (typeof migrated.classPeriod !== "string") migrated.classPeriod = "";
     return migrated;
@@ -98,6 +107,137 @@ function migrateState(data) {
   data.selectedStudentId = selectedStudentId || students[0]?.id || null;
   return data;
 }
+
+// Course framework is separate from assessment collaboration and rubric grading.
+// "numeric" preserves all pre-v1.9 data without reinterpretation.
+const COURSE_FRAMEWORKS = Object.freeze(["numeric", "hybrid", "sy"]);
+const COMPETENCY_KEYS = Object.freeze(["US", "SY"]);
+const COURSE_GRADES = Object.freeze({
+  numeric: ["FL", "PS", "CR", "DN", "HD"],
+  hybrid: ["FL", "PS", "CR", "DN", "HD", "UF"],
+  sy: ["SY", "FL"],
+});
+function framework() { return state.courseFramework || "numeric"; }
+function isCompetency(assessment) { return assessment?.gradingSystem === "competency"; }
+function assessmentBands(assessment) {
+  return isCompetency(assessment) ? [
+    { key: "US", label: "Unsatisfactory", short: "US", midpoint: 0 },
+    { key: "SY", label: "Satisfactory", short: "SY", midpoint: 100 },
+  ] : BANDS;
+}
+function assessmentBand(key, assessment) {
+  return assessmentBands(assessment).find((band) => band.key === key) || null;
+}
+function hydrateGradingState(data) {
+  if (!["numeric", "hybrid", "sy"].includes(data.courseFramework)) data.courseFramework = "numeric";
+  if (!data.courseResolutions || typeof data.courseResolutions !== "object" || Array.isArray(data.courseResolutions)) data.courseResolutions = {};
+  for (const a of data.assignments || []) {
+    if (!["standard", "competency"].includes(a.gradingSystem)) a.gradingSystem = "standard";
+    if (typeof a.competencyCredit !== "boolean") a.competencyCredit = false;
+    if (!["all", "threshold"].includes(a.competencyRule)) a.competencyRule = "all";
+    if (!Number.isFinite(a.competencyThreshold)) a.competencyThreshold = 100;
+    if (typeof a.hurdle !== "boolean") a.hurdle = false;
+    if (!Number.isFinite(a.hurdleMinimum)) a.hurdleMinimum = 50;
+  }
+}
+function frameworkIssues() {
+  const f = framework();
+  const a = state.assignments;
+  const numeric = a.filter((v) => !isCompetency(v));
+  const competency = a.filter(isCompetency);
+  const issues = [];
+  if (f === "numeric" && competency.length) issues.push("Traditional courses cannot include competency rubrics. Select Hybrid or SY/FL instead.");
+  if (f === "sy") {
+    if (numeric.length) issues.push("SY/FL courses require all assessments to use competency rubrics.");
+    if (a.some((v) => !v.hurdle)) issues.push("Every SY/FL course assessment must be a required hurdle.");
+    if (a.some((v) => v.competencyCredit || Number(v.weight) !== 0)) issues.push("SY/FL competency courses cannot award numerical course marks or weights.");
+  } else {
+    if (f === "hybrid" && !numeric.length) issues.push("Hybrid courses require at least one numerically graded assessment.");
+    const total = a.filter((v) => !isCompetency(v) || (f === "hybrid" && v.competencyCredit)).reduce((sum, v) => sum + (Number(v.weight) || 0), 0);
+    if (Math.abs(total - 100) > 0.000001) issues.push(`Numeric assessment weights must total 100% (currently ${formatMark(total)}%).`);
+    if (competency.some((v) => Number(v.weight) !== 0 && !(f === "hybrid" && v.competencyCredit))) issues.push("An unweighted competency hurdle must have 0% course weight. Enable awarded course points in Hybrid to assign a weighting.");
+  }
+  return issues;
+}
+function competencyResult(student, assessment) {
+  if (!isComplete(student, assessment)) return { ready: false, grade: null, score: null };
+  const values = assessment.criteria.map((c) => assessmentBand(studentMarks(student, assessment)[c.id], assessment));
+  const score = calculateStudent(student, assessment); // internal 0–100 only; never a WAM mark
+  const threshold = Number(assessment.competencyThreshold ?? 100);
+  const met = assessment.competencyRule === "threshold" ? score >= threshold : values.every((v) => v.key === "SY");
+  return { ready: true, score, grade: met ? "SY" : "US", met };
+}
+// Hurdle waivers and grade overrides never modify assessment evidence.
+function resolutionRecord(student) {
+  return state.courseResolutions?.[student.id] || { waived: {}, outcome: null, history: [] };
+}
+function basisSignature(student) {
+  // Compact non-cryptographic fingerprint for change detection, not proof of authorship.
+  const payload = JSON.stringify(state.assignments.map((a) => ({
+    id: a.id, gradingSystem: a.gradingSystem, competencyCredit: a.competencyCredit, weight: a.weight, hurdle: a.hurdle,
+    hurdleMinimum: a.hurdleMinimum, competencyRule: a.competencyRule,
+    competencyThreshold: a.competencyThreshold, criteria: a.criteria,
+    marks: studentMarks(student, a), override: manualMark(student, a),
+    submission: effectiveSubmission(student, a), deadline: a.deadline,
+  })).concat([{ framework: framework(), withdrawnFrom: student.withdrawnFromAssessmentId || null,
+    waivedHurdles: Object.keys(state.courseResolutions?.[student.id]?.waived || {}).sort() }]));
+  let hash = 2166136261;
+  for (let i = 0; i < payload.length; i++) hash = Math.imul(hash ^ payload.charCodeAt(i), 16777619);
+  return `v1:${payload.length}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}
+// Each resolution event retains a concise evidence snapshot; later marking changes
+// do not rewrite what was present when the decision was recorded.
+function assessmentEvidenceSnapshot(student, assessment) {
+  const ready = isComplete(student, assessment);
+  return {
+    assessmentId: assessment.id, assessmentName: assessment.name,
+    gradingSystem: assessment.gradingSystem, criteria: assessment.criteria.map((c) => ({ ...c })),
+    selections: { ...studentMarks(student, assessment) },
+    prePenaltyMark: ready ? calculateStudent(student, assessment) : null,
+    finalMark: ready ? finalAssessmentMark(student, assessment) : null,
+    outcome: ready ? (isCompetency(assessment) ? competencyResult(student, assessment).grade : gradeForMark(finalAssessmentMark(student, assessment))) : "In progress",
+    submittedAt: effectiveSubmission(student, assessment), deadline: assessment.deadline || "",
+  };
+}
+function hurdleResults(student) {
+  const record = resolutionRecord(student);
+  return state.assignments.filter((a) => a.hurdle).map((a) => {
+    const withdrawn = isWithdrawn(student, a);
+    const ready = !withdrawn && isComplete(student, a);
+    const actual = ready ? (isCompetency(a) ? competencyResult(student, a).met : finalAssessmentMark(student, a) >= Number(a.hurdleMinimum ?? 50)) : false;
+    const waiver = record.waived?.[a.id] || null;
+    return { assessment: a, ready, actual, waiver, effective: actual || !!waiver,
+      needsReview: !!waiver && waiver.basis !== basisSignature(student) };
+  });
+}
+function courseOutcome(student) {
+  const record = resolutionRecord(student);
+  if (hasWithdrawn(student)) return { ready: false, mark: null, grade: "Withdrawn", hurdles: [], withdrawn: true };
+  const issues = frameworkIssues();
+  const hurdles = hurdleResults(student);
+  const pending = hurdles.some((h) => !h.ready && !h.waiver);
+  const unmet = hurdles.filter((h) => h.ready && !h.effective);
+  const calculated = framework() === "sy"
+    ? (state.assignments.every((a) => isComplete(student, a)) && !issues.length ? (!unmet.length ? "SY" : "Hurdle not met") : "—")
+    : (overallStudent(student).ready && !issues.length ? gradeForMark(overallStudent(student).mark) : "—");
+  const mark = framework() === "sy" ? null : (overallStudent(student).ready ? overallStudent(student).mark : null);
+  const incompatibleOverride = !!record.outcome && !COURSE_GRADES[framework()].includes(record.outcome.grade);
+  const activeOverride = incompatibleOverride ? null : (record.outcome || null);
+  const overrideReview = incompatibleOverride || (!!activeOverride && activeOverride.basis !== basisSignature(student));
+  const grade = activeOverride ? activeOverride.grade : (unmet.length ? "Hurdle not met" : pending ? "In progress" : calculated);
+  return { ready: calculated !== "—" && !pending, mark, grade, calculated, hurdles,
+    pending, unmet, issues, override: activeOverride, overrideReview, incompatibleOverride, withdrawn: false };
+}
+function appendResolutionEvent(student, action, details) {
+  state.courseResolutions ||= {};
+  const record = state.courseResolutions[student.id] ||= { waived: {}, outcome: null, history: [] };
+  record.waived ||= {};
+  record.history ||= [];
+  const entry = { id: uid(), at: new Date().toISOString(), action, ...details };
+  record.history.push(entry);
+  return { record, entry };
+}
+
 // Group records belong to an assessment; group submission timing is shared even for individual marks.
 function assessmentGroups(assessment) {
   assessment.groups ||= [];
@@ -262,21 +402,23 @@ function withdrawalAssessmentName(student) {
 }
 function isComplete(student, assignment = currentAssignment()) {
   if (isWithdrawn(student, assignment)) return false;
-  if (hasOverride(student, assignment)) return true;
+  if (!isCompetency(assignment) && hasOverride(student, assignment)) return true;
   return (
     assignment.criteria.length > 0 &&
     Math.abs(totalWeight(assignment) - 100) < 0.000001 &&
-    assignment.criteria.every((c) => bandByKey(studentMarks(student, assignment)[c.id]))
+    assignment.criteria.every((c) => assessmentBand(studentMarks(student, assignment)[c.id], assignment))
   );
 }
 function overallStudent(student) {
   if (hasWithdrawn(student)) return { ready: false, mark: null, withdrawn: true };
-  const ready = state.assignments.length && state.assignments.every((a) => isComplete(student, a));
-  const total = state.assignments.reduce((n, a) => n + ((Number(a.weight) || 0) * finalAssessmentMark(student, a)) / 100, 0);
+  const numericAssessments = state.assignments.filter((a) => !isCompetency(a));
+  const contributing = state.assignments.filter((a) => !isCompetency(a) || (framework() === "hybrid" && a.competencyCredit));
+  const ready = numericAssessments.length && contributing.every((a) => isComplete(student, a));
+  const total = contributing.reduce((n, a) => n + ((Number(a.weight) || 0) * (isCompetency(a) ? (competencyResult(student, a).met ? 100 : 0) : finalAssessmentMark(student, a))) / 100, 0);
   return { ready: !!ready && Math.abs(totalAssessmentWeight() - 100) < 0.000001, mark: Math.round(total * 100) / 100 };
 }
 function totalAssessmentWeight() {
-  return state.assignments.reduce((n, a) => n + (Number(a.weight) || 0), 0);
+  return state.assignments.filter((a) => !isCompetency(a) || (framework() === "hybrid" && a.competencyCredit)).reduce((n, a) => n + (Number(a.weight) || 0), 0);
 }
 function saveState() {
   try {
@@ -308,11 +450,11 @@ function bandByKey(key) {
 }
 
 function calculateStudent(student, assignment = currentAssignment()) {
-  const manual = manualMark(student, assignment);
+  const manual = isCompetency(assignment) ? null : manualMark(student, assignment);
   if (manual !== null) return manual;
   const total = assignment.criteria.reduce((sum, criterion) => {
     const key = studentMarks(student, assignment)[criterion.id];
-    const band = bandByKey(key);
+    const band = assessmentBand(key, assignment);
     if (!band) return sum;
     return sum + (band.midpoint * (Number(criterion.weight) || 0)) / 100;
   }, 0);
@@ -335,7 +477,7 @@ function latePenaltyInfo(student, assessment, originalMark = calculateStudent(st
   const submitted = student && assessment ? effectiveSubmission(student, assessment) : "";
   const valid = !!deadline && !!submitted && validLocalDateTime(deadline) && validLocalDateTime(submitted);
   const minutes = valid ? Math.max(0, Math.ceil((new Date(submitted) - new Date(deadline)) / 60000)) : null;
-  const rate = valid ? latePenaltyRate(minutes) : 0;
+  const rate = valid && !isCompetency(assessment) ? latePenaltyRate(minutes) : 0;
   const adjustedMark = Math.round((originalMark * (1 - rate) + Number.EPSILON) * 100) / 100;
   return {
     minutes,
@@ -354,12 +496,12 @@ function penaltyDescription(info) {
   return `${formatMark(info.originalMark)} − ${info.deduction.toFixed(2)}${percentage}`;
 }
 function overallPenaltyInfo(student) {
-  const originalMark = state.assignments.reduce(
-    (sum, assessment) => sum + (calculateStudent(student, assessment) * (Number(assessment.weight) || 0)) / 100,
+  const originalMark = state.assignments.filter((assessment) => !isCompetency(assessment) || (framework() === "hybrid" && assessment.competencyCredit)).reduce(
+    (sum, assessment) => sum + ((isCompetency(assessment) ? (competencyResult(student, assessment).met ? 100 : 0) : calculateStudent(student, assessment)) * (Number(assessment.weight) || 0)) / 100,
     0,
   );
-  const adjustedMark = state.assignments.reduce(
-    (sum, assessment) => sum + (finalAssessmentMark(student, assessment) * (Number(assessment.weight) || 0)) / 100,
+  const adjustedMark = state.assignments.filter((assessment) => !isCompetency(assessment) || (framework() === "hybrid" && assessment.competencyCredit)).reduce(
+    (sum, assessment) => sum + ((isCompetency(assessment) ? (competencyResult(student, assessment).met ? 100 : 0) : finalAssessmentMark(student, assessment)) * (Number(assessment.weight) || 0)) / 100,
     0,
   );
   const original = Math.round((originalMark + Number.EPSILON) * 100) / 100;
@@ -419,6 +561,7 @@ const els = {
 function render() {
   const assignment = currentAssignment();
 
+  renderGradingSetup();
   els.className.value = state.className || "";
   document.querySelector("#classPeriod").value = state.classPeriod || "";
   document.querySelector("#classYear").value = state.classYear || new Date().getFullYear();
@@ -504,20 +647,103 @@ function renderWeightStatus() {
   els.criteriaWarning.hidden = total === 100;
 }
 
+
+function renderGradingSetup() {
+  const a = currentAssignment();
+  document.getElementById("courseFramework").value = framework();
+  document.getElementById("assessmentGradingSystem").value = isCompetency(a) ? "competency" : "standard";
+  document.getElementById("assessmentHurdle").checked = !!a.hurdle;
+  document.getElementById("assessmentHurdle").disabled = framework() === "sy";
+  document.getElementById("competencyRule").value = a.competencyRule || "all";
+  document.getElementById("competencyThreshold").value = a.competencyThreshold ?? 100;
+  document.getElementById("hurdleMinimum").value = a.hurdleMinimum ?? 50;
+  document.getElementById("competencyOptions").hidden = !isCompetency(a);
+  document.getElementById("competencyCreditWrap").hidden = !isCompetency(a) || framework() !== "hybrid";
+  document.getElementById("competencyCredit").checked = !!a.competencyCredit;
+  document.getElementById("competencyThresholdWrap").hidden = !isCompetency(a) || a.competencyRule !== "threshold";
+  document.getElementById("hurdleMinimumWrap").hidden = isCompetency(a) || !a.hurdle;
+  document.querySelector(".assessment-weight-row").hidden = framework() === "sy" || (isCompetency(a) && !a.competencyCredit);
+  document.getElementById("gradingSystemHelp").textContent = isCompetency(a)
+    ? (a.competencyCredit && framework() === "hybrid" ? "A satisfactory result awards the full configured assessment weight to the numerical course total; an unsatisfactory result awards zero. No numeric late penalty applies." : "Criteria use US (0) or SY (100). These are internal competency points, not WAM marks. Late submissions are recorded without numeric deductions.")
+    : "Numerical rubric marks contribute to the course total according to assessment weight.";
+  document.getElementById("frameworkHelp").textContent = framework() === "sy"
+    ? "SY/FL course: every assessment must be a competency hurdle; no numerical course result or WAM mark."
+    : framework() === "hybrid"
+      ? "Hybrid: traditional marks plus any explicitly awarded competency course points total 100%. Unweighted competency hurdles contribute no points."
+      : "Traditional: numerical assessments total 100%. Existing v1.8 sessions retain this setting.";
+  const issues = frameworkIssues();
+  const warning = document.getElementById("frameworkWarning");
+  warning.hidden = !issues.length;
+  warning.textContent = issues.join(" ");
+}
+function assessmentHasMarking(a) {
+  return Object.values(a.marks || {}).some((v) => Object.keys(v).length)
+    || Object.keys(a.overrides || {}).length
+    || (a.groups || []).some((g) => Object.keys(g.marks || {}).length || g.override !== undefined);
+}
+document.getElementById("courseFramework").addEventListener("change", (event) => {
+  state.courseFramework = event.target.value;
+  if (framework() === "sy") {
+    // Do not delete or convert existing scores; the UI reports incompatible setups.
+    state.assignments.filter(isCompetency).forEach((a) => { a.hurdle = true; a.weight = 0; });
+  }
+  saveState(); render();
+});
+document.getElementById("assessmentGradingSystem").addEventListener("change", (event) => {
+  const a = currentAssignment();
+  if (assessmentHasMarking(a)) {
+    alert("This assessment already contains rubric marks or overrides. To preserve the original evidence, create a new assessment for a different grading system.");
+    event.target.value = isCompetency(a) ? "competency" : "standard";
+    return;
+  }
+  a.gradingSystem = event.target.value;
+  if (isCompetency(a)) {
+    a.weight = 0;
+    a.competencyCredit = false;
+    if (framework() === "sy") a.hurdle = true;
+  }
+  saveState(); render();
+});
+document.getElementById("assessmentHurdle").addEventListener("change", (event) => {
+  if (framework() === "sy") { event.target.checked = true; return; }
+  currentAssignment().hurdle = event.target.checked;
+  saveState(); render();
+});
+document.getElementById("competencyCredit").addEventListener("change", (event) => {
+  const a = currentAssignment();
+  if (!isCompetency(a) || framework() !== "hybrid") { event.target.checked = false; return; }
+  a.competencyCredit = event.target.checked;
+  if (!a.competencyCredit) a.weight = 0;
+  saveState(); render();
+});
+document.getElementById("competencyRule").addEventListener("change", (event) => {
+  currentAssignment().competencyRule = event.target.value;
+  saveState(); render();
+});
+for (const [id, prop, low] of [["competencyThreshold", "competencyThreshold", 1], ["hurdleMinimum", "hurdleMinimum", 0]]) {
+  document.getElementById(id).addEventListener("change", (event) => {
+    const value = Number(event.target.value);
+    if (!Number.isFinite(value) || value < low || value > 100) { event.target.value = currentAssignment()[prop]; return; }
+    currentAssignment()[prop] = value;
+    saveState(); render();
+  });
+}
+
 // View preference is UI-only; it does not affect session exports or marking data.
 let rosterMode = "assessment";
 let rosterSort = { column: null, direction: "asc" }; // UI preference only; never reorders session records.
 const rosterCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const GRADE_ORDER = { FL: 0, PS: 1, CR: 2, DN: 3, HD: 4 };
+const GRADE_ORDER = { US: 0, FL: 0, UF: 0, PS: 1, CR: 2, DN: 3, HD: 4, SY: 5 };
 function rosterResult(student) {
   if (rosterMode === "overall") {
-    const result = overallStudent(student);
-    return { withdrawn: hasWithdrawn(student), mark: result.ready ? result.mark : null };
+    const result = courseOutcome(student);
+    return { withdrawn: hasWithdrawn(student), mark: result.ready ? result.mark : null, grade: result.grade };
   }
   const assessment = currentAssignment();
   return {
     withdrawn: isWithdrawn(student, assessment),
     mark: isComplete(student, assessment) ? finalAssessmentMark(student, assessment) : null,
+    grade: isComplete(student, assessment) && isCompetency(assessment) ? competencyResult(student, assessment).grade : null,
   };
 }
 function visibleRosterStudents() {
@@ -532,11 +758,11 @@ function visibleRosterStudents() {
       rb = results.get(b.id);
     // Keep withdrawn and incomplete records at the bottom in either direction.
     if (column === "mark" || column === "grade") {
-      const rank = (r) => (r.withdrawn ? 2 : r.mark === null ? 1 : 0);
+      const rank = (r) => (r.withdrawn ? 2 : column === "grade" ? (!r.grade || r.grade === "—" || r.grade === "In progress" ? 1 : 0) : r.mark === null ? 1 : 0);
       if (rank(ra) !== rank(rb)) return rank(ra) - rank(rb);
-      if (ra.mark !== null && rb.mark !== null) {
-        const va = column === "grade" ? GRADE_ORDER[gradeForMark(ra.mark)] : ra.mark;
-        const vb = column === "grade" ? GRADE_ORDER[gradeForMark(rb.mark)] : rb.mark;
+      if ((column === "grade" && ra.grade && rb.grade) || (ra.mark !== null && rb.mark !== null)) {
+        const va = column === "grade" ? (GRADE_ORDER[ra.grade || gradeForMark(ra.mark)] ?? -1) : ra.mark;
+        const vb = column === "grade" ? (GRADE_ORDER[rb.grade || gradeForMark(rb.mark)] ?? -1) : rb.mark;
         if (va !== vb) return (va - vb) * factor;
       }
     } else {
@@ -571,11 +797,8 @@ function rosterAssessmentBreakdown(student) {
   return state.assignments
     .map((assessment, index) => {
       const label = `AT${index + 1}`;
-      const result = isWithdrawn(student, assessment)
-        ? "Withdrawn"
-        : isComplete(student, assessment)
-          ? formatMark(finalAssessmentMark(student, assessment))
-          : "—";
+      const result = isWithdrawn(student, assessment) ? "Withdrawn"
+        : isComplete(student, assessment) ? (isCompetency(assessment) ? competencyResult(student, assessment).grade : formatMark(finalAssessmentMark(student, assessment))) : "—";
       return `${label} ${result}`;
     })
     .join(" · ");
@@ -597,16 +820,17 @@ function renderStudents() {
   let visibleStudents = 0;
   visibleRosterStudents().forEach((student) => {
     visibleStudents++;
-    const overall = rosterMode === "overall" ? overallStudent(student) : null;
+    const overall = rosterMode === "overall" ? courseOutcome(student) : null;
     const withdrawn = rosterMode === "overall" ? hasWithdrawn(student) : isWithdrawn(student, assignment);
     const completed = overall ? overall.ready : isComplete(student, assignment);
     const mark = completed ? (overall ? overall.mark : finalAssessmentMark(student, assignment)) : null;
-    const penalty =
-      !withdrawn && completed ? (rosterMode === "overall" ? overallPenaltyInfo(student) : latePenaltyInfo(student, assignment)) : null;
-    const overridden = rosterMode === "overall" ? state.assignments.some((a) => hasOverride(student, a)) : hasOverride(student, assignment);
+    const penalty = !withdrawn && completed && (rosterMode === "overall" ? framework() !== "sy" : !isCompetency(assignment))
+      ? (rosterMode === "overall" ? overallPenaltyInfo(student) : latePenaltyInfo(student, assignment)) : null;
+    const overridden = rosterMode === "overall" ? state.assignments.some((a) => !isCompetency(a) && hasOverride(student, a)) : !isCompetency(assignment) && hasOverride(student, assignment);
     const breakdown = rosterMode === "overall" ? rosterAssessmentBreakdown(student) : "";
     const row = document.createElement("tr");
-    const grade = mark === null ? null : gradeForMark(mark);
+    const grade = overall ? (overall.grade === "—" ? null : overall.grade)
+      : completed ? (isCompetency(assignment) ? competencyResult(student, assignment).grade : gradeForMark(mark)) : null;
     const timing = latenessText(student, assignment);
     const isIndividual =
       rosterMode === "overall"
@@ -628,10 +852,10 @@ function renderStudents() {
       row.setAttribute("aria-selected", "true");
     }
     row.innerHTML = `
-      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${withdrawalNote}${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? formatMark(finalAssessmentMark(student, a)) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
+      <td><span class="roster-student-line"><span class="roster-student-name">${escapeHtml(student.name || "Unnamed student")}</span>${individualBadge}${elpBadge}${noteBadge}${lateBadge}</span>${withdrawalNote}${breakdown ? `<span class="roster-assessment-breakdown" title="${escapeHtml(state.assignments.map((a, i) => `${a.name}: ${isWithdrawn(student, a) ? "Withdrawn" : isComplete(student, a) ? (isCompetency(a) ? competencyResult(student, a).grade : formatMark(finalAssessmentMark(student, a))) : "In progress"}`).join(" | "))}">${escapeHtml(breakdown)}</span>` : ""}</td>
       <td>${escapeHtml(student.studentId || "—")}</td>
-      <td class="numeric">${mark === null ? "—" : markedValueHtml(mark, overridden, penalty)}</td>
-      <td>${withdrawn ? "—" : grade === null ? "—" : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`}</td>
+      <td class="numeric">${mark === null ? "—" : isCompetency(assignment) && !overall ? `${formatMark(mark)} <small>pts</small>` : markedValueHtml(mark, overridden, penalty)}</td>
+      <td>${withdrawn ? "—" : grade === null ? "—" : grade === "Hurdle not met" ? '<span class="hurdle-roster-flag">Hurdle not met</span>' : grade === "In progress" ? '<span class="roster-outcome-pending">In progress</span>' : `<span class="status-label status-label--grade grade-${grade.toLowerCase()}">${escapeHtml(grade)}</span>`}${overall?.override ? ' <span class="status-label status-label--override" title="Course outcome overridden">OV</span>' : ""}</td>
       <td><div class="row-actions"><button type="button" class="remove-student danger" aria-label="Remove student" title="Remove student">×</button></div></td>
     `;
 
@@ -653,6 +877,7 @@ function renderStudents() {
       )
         return;
       state.students = state.students.filter((s) => s.id !== student.id);
+      if (state.courseResolutions) delete state.courseResolutions[student.id];
       state.assignments.forEach((a) => {
         delete a.marks[student.id];
         if (a.overrides) delete a.overrides[student.id];
@@ -749,7 +974,7 @@ function renderMarking() {
   const elpControl = document.getElementById("studentElpControl");
   elpControl.hidden = !student;
   document.getElementById("studentElp").checked = student?.elp === true;
-  document.getElementById("workspaceOverrideBadge").hidden = !student || withdrawn || !hasOverride(student, assignment);
+  document.getElementById("workspaceOverrideBadge").hidden = !student || withdrawn || isCompetency(assignment) || !hasOverride(student, assignment);
 
   if (!student) {
     els.markingTitle.textContent = "Select a student";
@@ -765,6 +990,7 @@ function renderMarking() {
     document.getElementById("lateSubmitted").value = "";
     document.getElementById("lateResult").textContent = "—";
     renderStudentNote(null, assignment);
+    document.getElementById("courseOutcomePanel").hidden = true;
     return;
   }
 
@@ -778,16 +1004,17 @@ function renderMarking() {
   // A preview does not make an incomplete rubric a final grade in the roster,
   // analytics, print record or combined assessment result.
   const selectedCount = assignment.criteria.filter((c) => bandByKey(studentMarks(student, assignment)[c.id])).length;
-  const hasCalculatedResult = hasOverride(student, assignment) || selectedCount > 0;
+  const hasCalculatedResult = (!isCompetency(assignment) && hasOverride(student, assignment)) || selectedCount > 0;
   document.getElementById("overallResult").classList.toggle("has-late-penalty", penalty.applied && hasCalculatedResult && !withdrawn);
-  els.overallMark.textContent = withdrawn ? "—" : hasCalculatedResult ? formatMark(mark) : "—";
-  els.overallGrade.textContent = withdrawn
-    ? "Withdrawn"
-    : completed
-      ? gradeForMark(mark)
-      : hasCalculatedResult
-        ? `${gradeForMark(mark)} · In progress`
-        : "In progress";
+  const competency = isCompetency(assignment);
+  const competencyGrade = competency && completed ? competencyResult(student, assignment).grade : null;
+  els.overallMark.textContent = withdrawn ? "—" : competency
+    ? (competencyGrade || (hasCalculatedResult ? "…" : "—"))
+    : hasCalculatedResult ? formatMark(mark) : "—";
+  els.overallGrade.textContent = withdrawn ? "Withdrawn" : competency
+    ? (completed ? `Internal ${formatMark(calculateStudent(student, assignment))} / 100` : "In progress · US / SY")
+    : completed ? gradeForMark(mark) : hasCalculatedResult ? `${gradeForMark(mark)} · In progress` : "In progress";
+  document.getElementById("overallResult").classList.toggle("is-competency-result", competency);
   updateOverrideControls(student, assignment);
   els.printClass.textContent = state.className || "—";
   els.printAssignment.textContent = assignment.name || "—";
@@ -795,17 +1022,18 @@ function renderMarking() {
   els.printStudentId.textContent = student.studentId || "—";
 
   renderPriorMarks(student);
+  renderCourseOutcome(student);
   renderLateness(student, assignment);
   renderGroupPanel(student, assignment);
   renderStudentNote(student, assignment);
   els.markingCriteria.innerHTML = "";
   assignment.criteria.forEach((criterion) => {
     const selected = studentMarks(student, assignment)[criterion.id] || "";
-    const selectedBand = bandByKey(selected);
+    const selectedBand = assessmentBand(selected, assignment);
     const contribution = selectedBand ? (selectedBand.midpoint * (Number(criterion.weight) || 0)) / 100 : 0;
 
     const item = document.createElement("section");
-    item.className = "marking-item" + (hasOverride(student, assignment) || withdrawn ? " rubric-suspended" : "");
+    item.className = "marking-item" + ((!isCompetency(assignment) && hasOverride(student, assignment)) || withdrawn ? " rubric-suspended" : "");
     item.innerHTML = `
       <div class="marking-item-head">
         <div class="marking-item-title">${escapeHtml(criterion.title || "Untitled criterion")}</div>
@@ -816,7 +1044,7 @@ function renderMarking() {
     `;
 
     const options = item.querySelector(".band-options");
-    BANDS.forEach((band) => {
+    assessmentBands(assignment).forEach((band) => {
       const option = document.createElement("label");
       option.className = `band-option band-${band.key.toLowerCase()}`;
       option.innerHTML = `
@@ -826,10 +1054,10 @@ function renderMarking() {
           <span class="band-midpoint">${band.midpoint}</span>
         </span>
       `;
-      option.querySelector("input").disabled = withdrawn || hasOverride(student, assignment);
+      option.querySelector("input").disabled = withdrawn || (!isCompetency(assignment) && hasOverride(student, assignment));
       // Clicking the currently selected band clears it (radio inputs do not
       // normally fire change when clicked again). Preserve the other bands.
-      if (selected === band.key && !withdrawn && !hasOverride(student, assignment)) {
+      if (selected === band.key && !withdrawn && (isCompetency(assignment) || !hasOverride(student, assignment))) {
         option.addEventListener("click", (event) => {
           event.preventDefault();
           setEffectiveBand(student, assignment, criterion.id, null);
@@ -854,7 +1082,7 @@ function renderMarking() {
 
 function renderBandReference() {
   if (!els.bandReference) return;
-  els.bandReference.innerHTML = BANDS.map(
+  els.bandReference.innerHTML = assessmentBands(currentAssignment()).map(
     (b) => `
     <div class="reference-band">
       <strong>${escapeHtml(b.label)}</strong>
@@ -926,7 +1154,8 @@ els.assignmentSelect.addEventListener("change", () => {
 
 els.newAssignmentBtn.addEventListener("click", () => {
   const assignment = createAssignment(`Assessment ${state.assignments.length + 1}`);
-  assignment.weight = Math.max(0, Math.round((100 - totalAssessmentWeight()) * 100) / 100);
+  if (framework() === "sy") { assignment.gradingSystem = "competency"; assignment.hurdle = true; assignment.weight = 0; }
+  else assignment.weight = Math.max(0, Math.round((100 - totalAssessmentWeight()) * 100) / 100);
   state.assignments.push(assignment);
   state.selectedAssignmentId = assignment.id;
   saveState();
@@ -1051,6 +1280,7 @@ els.resetBtn.addEventListener("click", () => {
   document.getElementById("lateResult").textContent = "—";
   document.getElementById("rosterImportStatus").textContent = "";
   document.getElementById("analyticsScope").value = "current";
+  document.getElementById("courseOutcomeNote").value = "";
   render();
   saveState();
 });
@@ -1154,12 +1384,47 @@ function distributionChartSVG(marks, { showCurve = false, students = [], assessm
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Student mark distribution from 0 to 100${showCurve && sd > 0 ? ", with a fitted normal reference curve" : ""}">${grid}${bars}${curve}${labels}<line x1="${L}" x2="${W - R}" y1="${T + chartH}" y2="${T + chartH}" stroke="#111"/>${markers}</svg>`;
 }
 
+function renderCompetencyAnalytics(assessment) {
+  const overall = assessment === null;
+  const records = state.students.filter((st) => overall ? !hasWithdrawn(st) : !isWithdrawn(st, assessment));
+  const values = records.map((st) => overall
+    ? { ready: courseOutcome(st).ready, grade: courseOutcome(st).grade }
+    : competencyResult(st, assessment));
+  const sy = values.filter((v) => v.ready && v.grade === "SY").length;
+  const us = values.filter((v) => v.ready && v.grade !== "SY").length;
+  const pending = records.length - sy - us;
+  const name = overall ? "SY/FL course outcomes" : "Competency assessment outcomes";
+  const n = Math.max(1, records.length);
+  statsGrid.innerHTML = [["Satisfactory", sy], ["Unsatisfactory / review", us], ["Incomplete", pending], ["Completion", `${Math.round((sy + us) / n * 100)}%`]]
+    .map(([label, value]) => `<div class="stat"><strong>${value}</strong><span>${label}</span></div>`).join("");
+  const heading = `${name}: ${sy} satisfactory, ${us} unsatisfactory/review, ${pending} incomplete.`;
+  analyticsNote.textContent = `${heading} Internal rubric points are not numerical course marks and do not contribute to WAM.`;
+  analyticsChart.innerHTML = `<div class="competency-chart" role="img" aria-label="${escapeHtml(heading)}"><span class="competency-chart-sy" style="flex:${sy}"></span><span class="competency-chart-us" style="flex:${us}"></span><span class="competency-chart-pending" style="flex:${pending}"></span></div>`;
+  gradeCounts.innerHTML = `<span class="grade-count grade-sy">SY ${sy}</span><span class="grade-count grade-us">US / review ${us}</span><span class="grade-count">Incomplete ${pending}</span>`;
+  distributionBtn.disabled = true;
+  curveBtn.disabled = true;
+  distributionBtn.setAttribute("aria-pressed", "false");
+  curveBtn.setAttribute("aria-pressed", "false");
+  const active = state.students.filter((st) => !isWithdrawn(st, currentAssignment())).length;
+  const complete = completedStudents().length;
+  document.getElementById("gradedCount").textContent = String(complete);
+  document.getElementById("pendingCount").textContent = String(active - complete);
+  document.getElementById("withdrawnCount").textContent = String(state.students.length - active);
+  document.getElementById("withdrawnProgress").hidden = active === state.students.length;
+}
+
 function renderAnalytics() {
   const a = currentAssignment();
+  distributionBtn.disabled = false; curveBtn.disabled = false;
+  const overallScope = analyticsScope() === "overall";
+  if ((!overallScope && isCompetency(a)) || (overallScope && framework() === "sy")) {
+    renderCompetencyAnalytics(overallScope ? null : a);
+    return;
+  }
   updateWorkspaceHeading();
   const complete = completedStudents();
   const isOverall = analyticsScope() === "overall";
-  const candidates = isOverall ? state.students.filter((s) => overallStudent(s).ready) : complete;
+  const candidates = isOverall ? state.students.filter((s) => overallStudent(s).ready && !frameworkIssues().length) : complete;
   const marks = candidates.map((s) => (isOverall ? overallStudent(s).mark : finalAssessmentMark(s, a)));
   const n = marks.length;
   const active = state.students.filter((student) => (isOverall ? !hasWithdrawn(student) : !isWithdrawn(student, a))).length;
@@ -1204,6 +1469,11 @@ function renderAnalytics() {
     assessment: a,
     selectedStudentId: state.selectedStudentId,
   });
+  if (isOverall && framework() === "hybrid") {
+    const flagged = state.students.filter((s) => !hasWithdrawn(s) && courseOutcome(s).unmet.length).length;
+    const waived = state.students.filter((s) => !hasWithdrawn(s) && courseOutcome(s).hurdles.some((h) => !!h.waiver)).length;
+    analyticsNote.textContent += ` ${flagged} students have unmet hurdles; ${waived} have recorded hurdle waivers. Numerical results exclude competency points.`;
+  }
   if (!isOverall) analyticsNote.textContent += " Select a student dot to open their assessment.";
 }
 distributionBtn.addEventListener("click", () => {
@@ -1276,6 +1546,8 @@ function validateImportedState(data) {
   if (upgraded.classYear === undefined) upgraded.classYear = new Date().getFullYear();
   if (upgraded.classPeriod === undefined) upgraded.classPeriod = "";
   if (!Array.isArray(upgraded.students)) migrateState(upgraded);
+  if (upgraded.courseFramework !== undefined && !COURSE_FRAMEWORKS.includes(upgraded.courseFramework)) throw new Error("Invalid course framework.");
+  if (upgraded.courseResolutions !== undefined && (!upgraded.courseResolutions || typeof upgraded.courseResolutions !== "object" || Array.isArray(upgraded.courseResolutions))) throw new Error("Invalid course resolutions.");
   if (!Array.isArray(upgraded.students) || upgraded.students.length > 10000) throw new Error("Invalid class roster.");
   const ids = new Set();
   for (const st of upgraded.students) {
@@ -1300,6 +1572,12 @@ function validateImportedState(data) {
     )
       throw new Error("Invalid assessment.");
     assignmentIds.add(a.id);
+    if (a.gradingSystem !== undefined && !["standard", "competency"].includes(a.gradingSystem)) throw new Error("Invalid grading system.");
+    if (a.competencyCredit !== undefined && typeof a.competencyCredit !== "boolean") throw new Error("Invalid competency course credit flag.");
+    if (a.competencyRule !== undefined && !["all", "threshold"].includes(a.competencyRule)) throw new Error("Invalid competency rule.");
+    if (a.competencyThreshold !== undefined && (!Number.isFinite(a.competencyThreshold) || a.competencyThreshold < 1 || a.competencyThreshold > 100)) throw new Error("Invalid competency threshold.");
+    if (a.hurdle !== undefined && typeof a.hurdle !== "boolean") throw new Error("Invalid hurdle flag.");
+    if (a.hurdleMinimum !== undefined && (!Number.isFinite(a.hurdleMinimum) || a.hurdleMinimum < 0 || a.hurdleMinimum > 100)) throw new Error("Invalid hurdle minimum.");
     if (a.deadline !== undefined && (typeof a.deadline !== "string" || !validLocalDateTime(a.deadline)))
       throw new Error("Invalid assessment deadline.");
     if (a.submissions !== undefined) {
@@ -1348,7 +1626,7 @@ function validateImportedState(data) {
           (typeof g.override !== "number" || !Number.isFinite(g.override) || g.override < 0 || g.override > 100)
         )
           throw new Error("Invalid group override.");
-        for (const band of Object.values(g.marks)) if (!bandByKey(band)) throw new Error("Invalid group rubric band.");
+        for (const band of Object.values(g.marks)) if (!assessmentBand(band, a)) throw new Error("Invalid group rubric band.");
       }
     }
     if (a.weight === undefined) a.weight = upgraded.assignments.length === 1 ? 100 : 0;
@@ -1369,7 +1647,7 @@ function validateImportedState(data) {
     }
     for (const [id, marks] of Object.entries(a.marks)) {
       if (!ids.has(id) || !marks || typeof marks !== "object" || Array.isArray(marks)) throw new Error("Invalid mark record.");
-      for (const [cid, band] of Object.entries(marks)) if (!cids.has(cid) || !bandByKey(band)) throw new Error("Invalid band selection.");
+      for (const [cid, band] of Object.entries(marks)) if (!cids.has(cid) || !assessmentBand(band, a)) throw new Error("Invalid band selection.");
     }
   }
   for (const student of upgraded.students) {
@@ -1380,6 +1658,18 @@ function validateImportedState(data) {
       throw new Error("Invalid student withdrawal assessment.");
     }
   }
+  for (const [sid, record] of Object.entries(upgraded.courseResolutions || {})) {
+    if (!ids.has(sid) || !record || typeof record !== "object" || Array.isArray(record)) throw new Error("Invalid course resolution record.");
+    if (record.outcome !== null && record.outcome !== undefined) {
+      if (!record.outcome || !["FL","PS","CR","DN","HD","UF","SY"].includes(record.outcome.grade) || typeof record.outcome.basis !== "string") throw new Error("Invalid course outcome override.");
+    }
+    if (record.waived !== undefined) {
+      if (!record.waived || typeof record.waived !== "object" || Array.isArray(record.waived)) throw new Error("Invalid hurdle resolution.");
+      for (const [aid, waiver] of Object.entries(record.waived)) if (!assignmentIds.has(aid) || !waiver || typeof waiver.basis !== "string") throw new Error("Invalid hurdle waiver.");
+    }
+    if (record.history !== undefined && (!Array.isArray(record.history) || record.history.length > 10000 || record.history.some((entry) => !entry || typeof entry.action !== "string" || typeof entry.at !== "string"))) throw new Error("Invalid resolution history.");
+  }
+  hydrateGradingState(upgraded);
   if (!assignmentIds.has(upgraded.selectedAssignmentId)) upgraded.selectedAssignmentId = upgraded.assignments[0].id;
   if (!ids.has(upgraded.selectedStudentId)) upgraded.selectedStudentId = upgraded.students[0]?.id || null;
   return upgraded;
@@ -1408,7 +1698,7 @@ function cleanFilename(name) {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   downloadJSON(`marking-minion-${cleanFilename(state.className)}.json`, {
     format: "moodle-rubric-marker",
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     data: state,
   });
@@ -1501,10 +1791,10 @@ function renderGroupPanel(student, assessment) {
         const complete = isComplete(member, assessment);
         const penalty = complete ? latePenaltyInfo(member, assessment) : null;
         const score = complete ? penalty.adjustedMark : null;
-        const grade = complete ? gradeForMark(score) : null;
+        const grade = complete ? (isCompetency(assessment) ? competencyResult(member, assessment).grade : gradeForMark(score)) : null;
         const individual = individuallyMarked(member, assessment) ? individualIndicator() : "";
         const scoreHtml = complete
-          ? `<span class="group-score-value">${markedValueHtml(score, hasOverride(member, assessment), penalty)}</span><span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`
+          ? `<span class="group-score-value">${isCompetency(assessment) ? `${formatMark(score)} pts` : markedValueHtml(score, hasOverride(member, assessment), penalty)}</span><span class="status-label status-label--grade grade-${grade.toLowerCase()}">${grade}</span>`
           : `<span class="group-score-pending">${withdrawn ? "Withdrawn" : "— · In progress"}</span>`;
         const name = member.name || member.studentId || "Unnamed student";
         const canUnlink = !isWithdrawn(student, assessment) && !withdrawn;
@@ -1604,10 +1894,11 @@ document.querySelector("#groupIndividual").addEventListener("change", (event) =>
 function renderAssessmentWeightStatus() {
   const input = document.querySelector("#assessmentWeight");
   if (document.activeElement !== input) input.value = currentAssignment().weight ?? 0;
-  document.querySelector("#assessmentWeightTotal").textContent = `${formatMark(totalAssessmentWeight())} / 100%`;
+  document.querySelector("#assessmentWeightTotal").textContent = framework() === "sy" ? "Not used" : `${formatMark(totalAssessmentWeight())} / 100%`;
   document.querySelector("#assessmentWeightTotal").classList.toggle("invalid", Math.abs(totalAssessmentWeight() - 100) > 0.000001);
 }
 document.querySelector("#assessmentWeight").addEventListener("input", (e) => {
+  if (isCompetency(currentAssignment()) && !currentAssignment().competencyCredit || framework() === "sy") return;
   currentAssignment().weight = Math.max(0, Math.min(100, Number(e.target.value) || 0));
   saveState();
   renderAssessmentWeightStatus();
@@ -1622,27 +1913,120 @@ function renderPriorMarks(student) {
       const withdrawn = isWithdrawn(student, a);
       const done = isComplete(student, a);
       const score = done ? finalAssessmentMark(student, a) : null;
-      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${withdrawn ? "Withdrawn" : done ? `${markedValueHtml(score, hasOverride(student, a), latePenaltyInfo(student, a))} (${gradeForMark(score)})` : "In progress"} <small> · ${formatMark(Number(a.weight) || 0)}%</small></span>`;
+      const outcome = done ? (isCompetency(a) ? competencyResult(student, a).grade : gradeForMark(score)) : null;
+      return `<span class="prior-mark"><strong>${escapeHtml(a.name)}</strong> ${withdrawn ? "Withdrawn" : done ? (isCompetency(a) ? `<span class="status-label status-label--grade grade-${outcome.toLowerCase()}">${outcome}</span> <small>${formatMark(score)} internal points</small>` : `${markedValueHtml(score, hasOverride(student, a), latePenaltyInfo(student, a))} (${outcome})`) : "In progress"}${isCompetency(a) ? "" : ` <small> · ${formatMark(Number(a.weight) || 0)}%</small>`}</span>`;
     });
   const total = overallStudent(student);
   document.querySelector("#priorMarks").innerHTML = items.length
     ? `<div class="prior-title">Other assessments</div>${items.join("")}${
         total.ready
-          ? `<div class="prior-total">Class result <strong>${formatMark(total.mark)} / 100 · ${gradeForMark(total.mark)}</strong></div>`
+          ? `<div class="prior-total">Course mark <strong>${formatMark(total.mark)} / 100 · ${gradeForMark(total.mark)}</strong></div>`
           : total.withdrawn
             ? `<div class="prior-total">Class result <strong>Withdrawn</strong></div>`
             : ""
       }`
     : "";
 }
+function renderCourseOutcome(student) {
+  const panel = document.getElementById("courseOutcomePanel");
+  const record = resolutionRecord(student);
+  const outcome = courseOutcome(student);
+  panel.hidden = framework() === "numeric" && !state.assignments.some((a) => a.hurdle) && !(record.history || []).length;
+  if (panel.hidden) return;
+  const status = document.getElementById("courseOutcomeStatus");
+  status.textContent = outcome.withdrawn ? "Withdrawn" : outcome.issues?.length ? "Configuration incomplete"
+    : outcome.overrideReview || outcome.hurdles.some((h) => h.needsReview) ? "Resolution needs review"
+    : outcome.incompatibleOverride ? "Override incompatible" : outcome.override ? "Outcome overridden" : outcome.unmet.length ? "Hurdle not met"
+    : outcome.pending ? "Hurdle pending" : outcome.calculated === "—" ? "In progress"
+    : outcome.hurdles.some((h) => h.waiver) ? "Hurdle waived" : "Requirements met";
+  status.classList.toggle("has-warning", !!(outcome.unmet.length || outcome.overrideReview || outcome.issues?.length));
+  const mark = outcome.mark === null ? "" : ` · ${formatMark(outcome.mark)} / 100`;
+  document.getElementById("courseCalculatedOutcome").textContent = `Calculated: ${outcome.calculated || "—"}${mark}`;
+  document.getElementById("courseReportedOutcome").textContent = `Reported: ${outcome.grade || "—"}${outcome.override ? " · OV" : ""}`;
+  const list = document.getElementById("courseHurdleList");
+  list.innerHTML = outcome.hurdles.length ? outcome.hurdles.map((h) => {
+    const label = h.waiver ? (h.needsReview ? "Waived · review needed" : "Waived") : !h.ready ? "Pending" : h.actual ? "Met" : "Not met";
+    const note = h.waiver?.note ? `<small>${escapeHtml(h.waiver.note)}</small>` : "";
+    const action = h.waiver ? "Restore original evaluation" : "Override hurdle";
+    return `<div class="course-hurdle-row"><span><strong>${escapeHtml(h.assessment.name)}</strong><small>${escapeHtml(label)}${isCompetency(h.assessment) && h.ready ? ` · ${competencyResult(student, h.assessment).grade}` : ""}</small>${note}</span><button type="button" data-hurdle="${escapeHtml(h.assessment.id)}" ${h.actual && !h.waiver || !h.ready && !h.waiver || outcome.withdrawn ? "disabled" : ""}>${action}</button></div>`;
+  }).join("") : '<p class="section-note">No compulsory hurdles configured.</p>';
+  const selector = document.getElementById("courseOutcomeGrade");
+  const allowed = COURSE_GRADES[framework()];
+  selector.innerHTML = `<option value="">Select outcome</option>` + allowed.map((g) => `<option value="${g}">${g}</option>`).join("");
+  if (record.outcome && allowed.includes(record.outcome.grade)) selector.value = record.outcome.grade;
+  document.getElementById("courseOutcomeReset").disabled = !record.outcome || outcome.withdrawn;
+  document.getElementById("courseOutcomeApply").disabled = !!outcome.withdrawn || !!outcome.issues?.length || outcome.calculated === "—";
+  const history = document.getElementById("courseResolutionHistory");
+  history.innerHTML = (record.history || []).length
+    ? [...record.history].reverse().map((event) => `<div class="course-history-event"><strong>${escapeHtml(event.description || event.action)}</strong><small>${escapeHtml(new Date(event.at).toLocaleString("en-AU"))}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</small></div>`).join("")
+    : '<p class="section-note">No manual resolutions recorded.</p>';
+  if (outcome.overrideReview || outcome.hurdles.some((h) => h.needsReview)) {
+    document.getElementById("courseReportedOutcome").textContent += " · Review after marking changes";
+  }
+}
+document.getElementById("courseHurdleList").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-hurdle]");
+  const student = currentStudent();
+  if (!button || !student || hasWithdrawn(student)) return;
+  const assessment = state.assignments.find((a) => a.id === button.dataset.hurdle);
+  if (!assessment?.hurdle) return;
+  const old = resolutionRecord(student).waived?.[assessment.id];
+  const note = document.getElementById("courseOutcomeNote").value.trim();
+  const { record, entry } = appendResolutionEvent(student, old ? "restore-hurdle" : "waive-hurdle", {
+    assessmentId: assessment.id,
+    description: old ? `Hurdle override removed: ${assessment.name}; original evaluation restored.`
+      : `Hurdle overridden: ${assessment.name}; original assessment result retained.`,
+    note, evidence: assessmentEvidenceSnapshot(student, assessment),
+    originalMet: isCompetency(assessment) ? competencyResult(student, assessment).met : finalAssessmentMark(student, assessment) >= Number(assessment.hurdleMinimum),
+  });
+  if (old) delete record.waived[assessment.id];
+  else {
+    record.waived[assessment.id] = { at: entry.at, note, basis: "" };
+    record.waived[assessment.id].basis = basisSignature(student);
+  }
+  document.getElementById("courseOutcomeNote").value = "";
+  saveState(); renderStudents(); renderMarking();
+});
+document.getElementById("courseOutcomeApply").addEventListener("click", () => {
+  const student = currentStudent();
+  if (!student || hasWithdrawn(student)) return;
+  const value = document.getElementById("courseOutcomeGrade").value;
+  if (!COURSE_GRADES[framework()].includes(value)) { alert("Choose a course outcome from the list."); return; }
+  const outcome = courseOutcome(student);
+  if (value === "UF" && (!outcome.unmet.length || outcome.mark === null || outcome.mark < 40 || outcome.mark > 100)) { alert("UF is reserved for an unmet essential hurdle in a hybrid course, with a numerical mark of 40–100. Select a different outcome or review the hurdle."); return; }
+  const note = document.getElementById("courseOutcomeNote").value.trim();
+  const previous = resolutionRecord(student).outcome?.grade || null;
+  const { record, entry } = appendResolutionEvent(student, "outcome-override", {
+    previous, grade: value, note,
+    evidence: { calculated: outcome.calculated, numericalMark: outcome.mark,
+      hurdles: outcome.hurdles.map((h) => ({ assessmentId: h.assessment.id, actuallyMet: h.actual, waived: !!h.waiver })),
+      assessments: state.assignments.map((a) => assessmentEvidenceSnapshot(student, a)) },
+    description: `Course outcome manually ${previous ? "changed" : "overridden"} from ${previous || courseOutcome(student).calculated} to ${value}. Original hurdle and assessment results retained.`,
+  });
+  record.outcome = { grade: value, at: entry.at, note, basis: basisSignature(student) };
+  document.getElementById("courseOutcomeNote").value = "";
+  saveState(); renderStudents(); renderMarking();
+});
+document.getElementById("courseOutcomeReset").addEventListener("click", () => {
+  const student = currentStudent();
+  if (!student || !resolutionRecord(student).outcome) return;
+  const previous = resolutionRecord(student).outcome.grade;
+  const { record } = appendResolutionEvent(student, "reset-outcome", {
+    previous, description: `Course outcome override ${previous} removed; calculated outcome restored. Original marking record retained.`,
+  });
+  record.outcome = null;
+  saveState(); renderStudents(); renderMarking();
+});
+
 function analyticsScope() {
   return document.querySelector("#analyticsScope").value;
 }
 function updateOverrideControls(student, assignment) {
   const active = hasOverride(student, assignment);
   document.getElementById("overrideControls").hidden = isWithdrawn(student, assignment);
-  document.getElementById("editFinalMark").hidden = active;
-  document.getElementById("resetFinalMark").hidden = !active;
+  document.getElementById("editFinalMark").hidden = isCompetency(assignment) || active;
+  document.getElementById("resetFinalMark").hidden = isCompetency(assignment) || !active;
+  // Competency assessment rubrics do not accept numeric mark overrides.
   closeInlineMarkEditor();
   document.getElementById("overallResult").classList.toggle("is-overridden", active);
 }
@@ -1656,7 +2040,7 @@ function closeInlineMarkEditor() {
 }
 function openInlineMarkEditor() {
   const student = currentStudent();
-  if (!student || isWithdrawn(student)) return;
+  if (!student || isWithdrawn(student) || isCompetency(currentAssignment())) return;
   const input = document.getElementById("manualMarkInput");
   input.value = isComplete(student) ? String(calculateStudent(student)) : "";
   input.setCustomValidity("");
@@ -1681,7 +2065,7 @@ function saveInlineMarkEditor() {
   input.setCustomValidity("");
   const student = currentStudent(),
     assessment = currentAssignment();
-  if (!student || !assessment || isWithdrawn(student, assessment)) return false;
+  if (!student || !assessment || isWithdrawn(student, assessment) || isCompetency(assessment)) return false;
   const enteredMark = Math.round((value + Number.EPSILON) * 100) / 100;
   // An unchanged rubric result is not a manual override. Compare against the
   // saved criterion selections, independently of any existing override.
@@ -1811,6 +2195,10 @@ function renderLateness(student, assignment) {
     : info.minutes > 0 && info.minutes <= LATE_GRACE_MINUTES
       ? `${timing} · within 30-minute grace period`
       : timing;
+  if (isCompetency(assignment) && timing.startsWith("Late ")) result.textContent = `${timing} · competency timing recorded (no numerical penalty)`;
+  document.getElementById("lateHint").textContent = isCompetency(assignment)
+    ? "Competency grading: lateness is recorded but no numeric deduction applies. Check Moodle and applicable assessment procedures."
+    : "Indicative automatic late deduction. Verify the deadline, any approved extensions and Moodle before finalising grades.";
   result.classList.toggle("has-penalty", info.applied);
   const detail = document.getElementById("latePenaltyDetail");
   detail.hidden = !info.applied || !hasMark;
@@ -1858,8 +2246,95 @@ function printableMarkDistribution(assessment, allAssessments) {
   return `<figure class="print-chart-section"><figcaption><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></figcaption>${svg || '<p class="print-chart-empty">No completed results to plot.</p>'}<p class="print-chart-caption">${note}</p></figure>`;
 }
 
+
+// Reports for mixed or competency frameworks are distinct from the numerical register.
+// Numerical course totals never incorporate internal competency points.
+function renderFrameworkPrint(scope) {
+  const all = scope === "all";
+  const assessments = state.assignments;
+  const assessment = assessments.find((a) => a.id === scope) || currentAssignment();
+  const el = document.getElementById("cohortPrint");
+  const timestamp = new Date().toLocaleString("en-AU");
+  const heading = `<div class="print-register-heading"><h1>${all ? "Class course outcome summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")} · ${escapeHtml(state.classPeriod || "")} ${escapeHtml(String(state.classYear))} · ${state.students.length} students · Printed ${escapeHtml(timestamp)}</p><p>Course framework: ${framework() === "sy" ? "SY/FL competency with hurdles" : framework() === "hybrid" ? "Traditional grading with competency hurdles" : "Traditional grading with hurdles"}</p>${PRINT_ADVISORY}</div>`;
+  const issues = frameworkIssues();
+  const warning = issues.length ? `<p class="print-configuration-warning"><strong>Configuration not final:</strong> ${escapeHtml(issues.join(" "))}</p>` : "";
+  const nameCells = (st, relevant) => {
+    const groups = relevant.filter((v) => v.type === "group" && studentGroup(st, v));
+    const members = [...new Set(groups.flatMap((a) => studentGroup(st, a).memberIds.filter((id) => id !== st.id)
+      .map((id) => state.students.find((v) => v.id === id)?.name || "")).filter(Boolean))];
+    const badges = `${st.elp ? elpIndicator() : ""}${groups.some((a) => individuallyMarked(st, a)) ? individualIndicator() : ""}`;
+    return `<td class="print-name-cell"><span class="print-name-line">${escapeHtml(st.name || "Unnamed student")} ${badges}</span>${members.length ? `<small class="print-group-note">Grouped with ${escapeHtml(members.join(", "))}</small>` : ""}</td><td>${escapeHtml(st.studentId || "—")}</td>`;
+  };
+  const gradeLabel = (grade) => grade === "—" ? "—" : `<span class="${grade === "SY" ? "print-competency-sy" : grade === "US" || grade === "Hurdle not met" ? "print-competency-us" : ""}">${escapeHtml(grade)}</span>`;
+  const assessmentCell = (st, a) => {
+    if (isWithdrawn(st, a)) return '<td class="print-assessment-cell">Withdrawn</td>';
+    if (!isComplete(st, a)) return '<td class="print-assessment-cell">In progress</td>';
+    const timing = latenessText(st, a);
+    const timeHtml = timing !== "—" ? `<small class="print-late">${escapeHtml(timing)}${isCompetency(a) && timing.startsWith("Late ") ? " · no numeric penalty" : ""}</small>` : "";
+    if (isCompetency(a)) {
+      const info = competencyResult(st, a);
+      const award = framework() === "hybrid" && a.competencyCredit ? (info.met ? Number(a.weight) || 0 : 0) : null;
+      return `<td class="print-assessment-cell"><strong>${gradeLabel(info.grade)}</strong><small>Internal ${formatMark(info.score)} / 100</small>${award === null ? '<small>Not weighted</small>' : `<small>Weight ${formatMark(a.weight)}% · Awards ${formatMark(award)} to course total (SY required)</small>`}${timeHtml}</td>`;
+    }
+    const penalty = latePenaltyInfo(st, a);
+    const weighted = formatMark(Math.round(penalty.adjustedMark * (Number(a.weight) || 0)) / 100);
+    return `<td class="print-assessment-cell"><strong>${markedValueHtml(penalty.adjustedMark, hasOverride(st, a), penalty)}</strong><small>Weight ${formatMark(a.weight)}% · Contributes ${weighted} to course total</small>${penalty.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}${timeHtml}</td>`;
+  };
+  const hurdleCell = (st) => {
+    const outcome = courseOutcome(st);
+    if (outcome.withdrawn) return "Withdrawn";
+    if (!outcome.hurdles.length) return "None";
+    return outcome.hurdles.map((h) => `${escapeHtml(h.assessment.name)}: ${h.waiver ? `Waived${h.needsReview ? " (review needed)" : ""}` : !h.ready ? "Pending" : h.actual ? "Met" : "Not met"}`).join("<small class=\"print-hurdle-break\"></small>");
+  };
+  const printHistory = (st, colspan) => {
+    const record = resolutionRecord(st);
+    const entries = record.history || [];
+    const noteItems = assessments.flatMap((a) => a.notes?.[st.id]?.trim() ? [`${escapeHtml(a.name)}: ${escapeHtml(a.notes[st.id].trim())}`] : []);
+    const latest = entries.length ? entries.at(-1) : null;
+    const msg = latest ? `<strong>Latest resolution:</strong> ${escapeHtml(latest.description)} <small>${escapeHtml(new Date(latest.at).toLocaleString("en-AU"))}${latest.note ? " · " + escapeHtml(latest.note) : ""}</small>` : "";
+    if (!msg && !noteItems.length) return "";
+    return `<tr class="print-student-note-row"><td colspan="${colspan}"><div class="print-note-wrap">${msg}${noteItems.length ? `<div>${noteItems.join(" · ")}</div>` : ""}</div></td></tr>`;
+  };
+  let table="";
+  if (all) {
+    const rows = state.students.map((st) => {
+      const result = courseOutcome(st);
+      const mark = result.mark === null || result.issues?.length ? "—" : `${formatMark(result.mark)} / 100`;
+      const grade = result.grade;
+      return `<tr>${nameCells(st, assessments)}${assessments.map((a) => assessmentCell(st, a)).join("")}<td class="print-overall-cell"><strong>${mark}</strong></td><td class="print-grade-cell"><strong>${gradeLabel(grade)}</strong>${result.override ? '<small class="print-override-flag">OV · manual outcome</small>' : ""}${result.overrideReview ? '<small>Review after marking changes</small>' : ""}</td><td class="print-hurdle-cell">${hurdleCell(st)}</td></tr>${printHistory(st, assessments.length + 5)}`;
+    }).join("");
+    table = `<table class="print-register-table print-summary-table"><thead><tr><th>Name</th><th>ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${isCompetency(a) ? (a.competencyCredit ? `Competency course credit · ${formatMark(a.weight)}%` : "Competency · no course weighting") : `${formatMark(a.weight)}% course weight`}${a.hurdle ? " · Hurdle" : ""}</small></th>`).join("")}<th>Numerical course mark</th><th>Reported outcome</th><th>Hurdles</th></tr></thead><tbody>${rows}</tbody></table>`;
+  } else {
+    const rows = state.students.map((st) => {
+      const withdrawn = isWithdrawn(st, assessment);
+      const completed = !withdrawn && isComplete(st, assessment);
+      const bands = assessment.criteria.map((crit) => {
+        const band = assessmentBand(studentMarks(st, assessment)[crit.id], assessment);
+        return `<td class="print-criterion-cell">${band ? `<strong>${escapeHtml(band.short)}</strong><small>${formatMark((band.midpoint * crit.weight) / 100)} ${isCompetency(assessment) ? "internal pts" : "marks"}</small>` : "—"}</td>`;
+      }).join("");
+      const outcome = !completed ? (withdrawn ? "Withdrawn" : "In progress") : (isCompetency(assessment) ? competencyResult(st, assessment).grade : gradeForMark(finalAssessmentMark(st, assessment)));
+      const overall = !completed ? "—" : (isCompetency(assessment) ? `${formatMark(calculateStudent(st, assessment))} internal pts` : markedValueHtml(finalAssessmentMark(st, assessment), hasOverride(st, assessment), latePenaltyInfo(st, assessment)));
+      const hurdle = hurdleResults(st).find((h) => h.assessment.id === assessment.id);
+      const hlabel = hurdle ? (hurdle.waiver ? "Waived" : !hurdle.ready ? "Pending" : hurdle.actual ? "Met" : "Not met") : "Not a hurdle";
+      return `<tr>${nameCells(st, [assessment])}${bands}<td class="print-overall-cell">${overall}</td><td class="print-grade-cell">${gradeLabel(outcome)}</td><td class="print-hurdle-cell">${hlabel}${latenessText(st, assessment) !== "—" ? `<small>${escapeHtml(latenessText(st, assessment))}${isCompetency(assessment) ? " · no numeric penalty" : ""}</small>` : ""}</td></tr>${printHistory(st, assessment.criteria.length + 5)}`;
+    }).join("");
+    table = `<table class="print-register-table print-assessment-table"><thead><tr><th>Name</th><th>ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}<th>${isCompetency(assessment) ? "Internal score" : "Mark /100"}</th><th>Outcome</th><th>Hurdle / timing</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  const footnote = `<p class="print-footnote">Competency outcomes (SY/US) use internal criterion points. In hybrid courses, an explicitly credit-bearing task awards its full configured contribution for SY and zero for US; otherwise these points are not numerical course marks. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual course resolutions remain separate from original rubric evidence. Numerical late penalties apply to numerically graded assessments only. All results are indicative; verify against Moodle and approved course rules.</p>`;
+  const numericReport = framework() !== "sy" && (all || !isCompetency(assessment));
+  const chart = numericReport ? printableMarkDistribution(assessment, all) : '';
+  const competencyCount = state.students.filter((st) => !hasWithdrawn(st)).map((st) => all ? courseOutcome(st).grade : competencyResult(st, assessment).grade);
+  const syCount = competencyCount.filter((grade) => grade === "SY").length;
+  const compFooter = numericReport ? "" : `<div class="print-competency-summary"><h2>Competency outcomes</h2><p>SY ${syCount} · US or hurdle review ${competencyCount.filter((v) => v === "US" || v === "Hurdle not met").length} · Pending ${competencyCount.filter((v) => v === null || v === "—").length}</p></div>`;
+  el.innerHTML = `${heading}${warning}${indicatorKeyHtml(true)}${table}${footnote}${chart}${compFooter}`;
+}
+
 function renderCohortPrint() {
   const scope = document.querySelector("#printScope").value;
+  if (framework() !== "numeric" || state.assignments.some((a) => a.hurdle || isCompetency(a))) {
+    renderFrameworkPrint(scope);
+    return;
+  }
   const all = scope === "all";
   const assessments = state.assignments;
   const assessment = assessments.find((a) => a.id === scope) || currentAssignment();
@@ -2242,6 +2717,8 @@ const COPY_GRADE_EMOJI = Object.freeze({
   DN: "🔵",
   HD: "🟣",
   PERFECT: "🟣",
+  SY: "🟢",
+  US: "🔴",
 });
 function resetCopyFeedback() {
   copyFeedbackToken++;
@@ -2263,17 +2740,18 @@ function updateCopyGradesAvailability(student, assessment) {
 function formatCopiedRubricGrades(student, assessment) {
   const selections = studentMarks(student, assessment);
   const grades = assessment.criteria.map((criterion, index) => {
-    const band = bandByKey(selections[criterion.id]);
+    const band = assessmentBand(selections[criterion.id], assessment);
     const grade = band ? `${COPY_GRADE_EMOJI[band.key]} ${band.short}` : "⚪ Not marked";
     return `C${index + 1}: ${grade}`;
   });
-  const selected = assessment.criteria.some((criterion) => bandByKey(selections[criterion.id]));
+  const selected = assessment.criteria.some((criterion) => assessmentBand(selections[criterion.id], assessment));
   const complete = isComplete(student, assessment);
   // The existing calculation already respects manual overrides and group marking.
   // Incomplete rubrics retain their provisional numeric result but are explicitly labelled.
   const penalty = latePenaltyInfo(student, assessment);
   const mark = complete || selected ? penalty.adjustedMark.toFixed(2) : "—";
   const penaltyNote = penalty.applied ? `; ${Math.round(penalty.rate * 100)}% late penalty applied` : "";
+  if (isCompetency(assessment)) return `${grades.join(" · ")} [Outcome: ${complete ? competencyResult(student, assessment).grade : "In progress"}; Internal points: ${selected ? formatMark(calculateStudent(student, assessment)) : "—"}/100]`;
   return `${grades.join(" · ")} [Marks: ${mark}${complete ? "" : " (in progress)"}${penaltyNote}]`;
 }
 

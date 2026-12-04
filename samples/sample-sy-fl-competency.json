@@ -1,0 +1,1031 @@
+{
+  "format": "moodle-rubric-marker",
+  "version": 3,
+  "data": {
+    "className": "DDES1000 / Successful (SY–FL) competency — demonstration",
+    "assignments": [
+      {
+        "id": "sample-sy-task-1",
+        "name": "Task 1 / Foundational competency",
+        "type": "individual",
+        "gradingSystem": "competency",
+        "competencyCredit": false,
+        "competencyRule": "all",
+        "competencyThreshold": 100,
+        "hurdle": true,
+        "hurdleMinimum": 50,
+        "weight": 0,
+        "criteria": [
+          {
+            "id": "sy1c1",
+            "title": "Research ethics",
+            "weight": 40
+          },
+          {
+            "id": "sy1c2",
+            "title": "Documentation",
+            "weight": 35
+          },
+          {
+            "id": "sy1c3",
+            "title": "Communication",
+            "weight": 25
+          }
+        ],
+        "marks": {
+          "sample-st-01": {
+            "sy1c1": "US",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-02": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-03": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-04": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-05": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-06": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-07": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-08": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "US"
+          },
+          "sample-st-09": {
+            "sy1c1": "SY",
+            "sy1c2": "US",
+            "sy1c3": "SY"
+          },
+          "sample-st-10": {
+            "sy1c1": "US",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-11": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-12": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-13": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-14": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-15": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-16": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-17": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "US"
+          },
+          "sample-st-18": {
+            "sy1c1": "SY",
+            "sy1c2": "US",
+            "sy1c3": "SY"
+          },
+          "sample-st-19": {
+            "sy1c1": "US",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-20": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-21": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-22": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-23": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-24": {
+            "sy1c1": "SY",
+            "sy1c2": "SY"
+          },
+          "sample-st-25": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-26": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "US"
+          },
+          "sample-st-27": {
+            "sy1c1": "SY",
+            "sy1c2": "US",
+            "sy1c3": "SY"
+          },
+          "sample-st-28": {
+            "sy1c1": "US",
+            "sy1c2": "SY"
+          },
+          "sample-st-29": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          },
+          "sample-st-30": {
+            "sy1c1": "SY",
+            "sy1c2": "SY",
+            "sy1c3": "SY"
+          }
+        },
+        "groups": [],
+        "overrides": {},
+        "deadline": "2026-11-08T23:59",
+        "submissions": {
+          "sample-st-01": "2026-11-09T02:00",
+          "sample-st-02": "2026-11-08T23:59",
+          "sample-st-03": "2026-11-08T23:59",
+          "sample-st-04": "2026-11-08T23:59",
+          "sample-st-05": "2026-11-09T02:00",
+          "sample-st-06": "2026-11-08T23:59",
+          "sample-st-07": "2026-11-08T23:59",
+          "sample-st-08": "2026-11-08T23:59",
+          "sample-st-09": "2026-11-09T02:00",
+          "sample-st-10": "2026-11-08T23:59",
+          "sample-st-11": "2026-11-08T23:59",
+          "sample-st-12": "2026-11-08T23:59",
+          "sample-st-13": "2026-11-09T02:00",
+          "sample-st-14": "2026-11-08T23:59",
+          "sample-st-15": "2026-11-08T23:59",
+          "sample-st-16": "2026-11-08T23:59",
+          "sample-st-17": "2026-11-09T02:00",
+          "sample-st-18": "2026-11-08T23:59",
+          "sample-st-19": "2026-11-08T23:59",
+          "sample-st-20": "2026-11-08T23:59",
+          "sample-st-21": "2026-11-09T02:00",
+          "sample-st-22": "2026-11-08T23:59",
+          "sample-st-23": "2026-11-08T23:59",
+          "sample-st-24": "2026-11-08T23:59",
+          "sample-st-25": "2026-11-09T02:00",
+          "sample-st-26": "2026-11-08T23:59",
+          "sample-st-27": "2026-11-08T23:59",
+          "sample-st-28": "2026-11-08T23:59",
+          "sample-st-29": "2026-11-09T02:00",
+          "sample-st-30": "2026-11-08T23:59"
+        },
+        "notes": {
+          "sample-st-01": "Evidence and feedback retained for tutor review."
+        }
+      },
+      {
+        "id": "sample-sy-task-2",
+        "name": "Task 2 / Collaborative hurdle",
+        "type": "group",
+        "gradingSystem": "competency",
+        "competencyCredit": false,
+        "competencyRule": "all",
+        "competencyThreshold": 100,
+        "hurdle": true,
+        "hurdleMinimum": 50,
+        "weight": 0,
+        "criteria": [
+          {
+            "id": "sy2c1",
+            "title": "Collaborative practice",
+            "weight": 30
+          },
+          {
+            "id": "sy2c2",
+            "title": "Accessibility requirements",
+            "weight": 35
+          },
+          {
+            "id": "sy2c3",
+            "title": "Iteration",
+            "weight": 35
+          }
+        ],
+        "marks": {
+          "sample-st-03": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          },
+          "sample-st-06": {
+            "sy2c1": "SY",
+            "sy2c2": "US",
+            "sy2c3": "SY"
+          },
+          "sample-st-09": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          },
+          "sample-st-12": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          },
+          "sample-st-15": {
+            "sy2c1": "SY",
+            "sy2c2": "US",
+            "sy2c3": "SY"
+          },
+          "sample-st-18": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          },
+          "sample-st-21": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          },
+          "sample-st-24": {
+            "sy2c1": "SY",
+            "sy2c2": "US",
+            "sy2c3": "SY"
+          },
+          "sample-st-27": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          },
+          "sample-st-30": {
+            "sy2c1": "SY",
+            "sy2c2": "SY",
+            "sy2c3": "SY"
+          }
+        },
+        "groups": [
+          {
+            "id": "sy-group-1",
+            "memberIds": [
+              "sample-st-01",
+              "sample-st-02",
+              "sample-st-03"
+            ],
+            "individualIds": [
+              "sample-st-03"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "US",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-16T02:00"
+          },
+          {
+            "id": "sy-group-2",
+            "memberIds": [
+              "sample-st-04",
+              "sample-st-05",
+              "sample-st-06"
+            ],
+            "individualIds": [
+              "sample-st-06"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-3",
+            "memberIds": [
+              "sample-st-07",
+              "sample-st-08",
+              "sample-st-09"
+            ],
+            "individualIds": [
+              "sample-st-09"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-4",
+            "memberIds": [
+              "sample-st-10",
+              "sample-st-11",
+              "sample-st-12"
+            ],
+            "individualIds": [
+              "sample-st-12"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "US",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-5",
+            "memberIds": [
+              "sample-st-13",
+              "sample-st-14",
+              "sample-st-15"
+            ],
+            "individualIds": [
+              "sample-st-15"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-6",
+            "memberIds": [
+              "sample-st-16",
+              "sample-st-17",
+              "sample-st-18"
+            ],
+            "individualIds": [
+              "sample-st-18"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-7",
+            "memberIds": [
+              "sample-st-19",
+              "sample-st-20",
+              "sample-st-21"
+            ],
+            "individualIds": [
+              "sample-st-21"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-8",
+            "memberIds": [
+              "sample-st-22",
+              "sample-st-23",
+              "sample-st-24"
+            ],
+            "individualIds": [
+              "sample-st-24"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-9",
+            "memberIds": [
+              "sample-st-25",
+              "sample-st-26",
+              "sample-st-27"
+            ],
+            "individualIds": [
+              "sample-st-27"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          },
+          {
+            "id": "sy-group-10",
+            "memberIds": [
+              "sample-st-28",
+              "sample-st-29",
+              "sample-st-30"
+            ],
+            "individualIds": [
+              "sample-st-30"
+            ],
+            "marks": {
+              "sy2c1": "SY",
+              "sy2c2": "SY",
+              "sy2c3": "SY"
+            },
+            "submittedAt": "2026-11-15T23:59"
+          }
+        ],
+        "overrides": {},
+        "deadline": "2026-11-15T23:59",
+        "submissions": {
+          "sample-st-03": "2026-11-15T23:59",
+          "sample-st-06": "2026-11-15T23:59",
+          "sample-st-09": "2026-11-16T02:00",
+          "sample-st-12": "2026-11-15T23:59",
+          "sample-st-15": "2026-11-15T23:59",
+          "sample-st-18": "2026-11-15T23:59",
+          "sample-st-21": "2026-11-16T02:00",
+          "sample-st-24": "2026-11-15T23:59",
+          "sample-st-27": "2026-11-15T23:59",
+          "sample-st-30": "2026-11-15T23:59"
+        },
+        "notes": {}
+      },
+      {
+        "id": "sample-sy-task-3",
+        "name": "Task 3 / Reflective competency",
+        "type": "individual",
+        "gradingSystem": "competency",
+        "competencyCredit": false,
+        "competencyRule": "threshold",
+        "competencyThreshold": 70,
+        "hurdle": true,
+        "hurdleMinimum": 50,
+        "weight": 0,
+        "criteria": [
+          {
+            "id": "sy3c1",
+            "title": "Safe practice",
+            "weight": 50
+          },
+          {
+            "id": "sy3c2",
+            "title": "Professional communication",
+            "weight": 50
+          }
+        ],
+        "marks": {
+          "sample-st-01": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-02": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-03": {
+            "sy3c1": "SY",
+            "sy3c2": "US"
+          },
+          "sample-st-04": {
+            "sy3c1": "US",
+            "sy3c2": "SY"
+          },
+          "sample-st-05": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-06": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-07": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-08": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-09": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-10": {
+            "sy3c1": "SY"
+          },
+          "sample-st-11": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-12": {
+            "sy3c1": "SY",
+            "sy3c2": "US"
+          },
+          "sample-st-13": {
+            "sy3c1": "US",
+            "sy3c2": "SY"
+          },
+          "sample-st-14": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-15": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-16": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-17": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-18": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-19": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-20": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-21": {
+            "sy3c1": "SY",
+            "sy3c2": "US"
+          },
+          "sample-st-22": {
+            "sy3c1": "US",
+            "sy3c2": "SY"
+          },
+          "sample-st-23": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-24": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-25": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-26": {
+            "sy3c1": "SY"
+          },
+          "sample-st-27": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-28": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-29": {
+            "sy3c1": "SY",
+            "sy3c2": "SY"
+          },
+          "sample-st-30": {
+            "sy3c1": "SY",
+            "sy3c2": "US"
+          }
+        },
+        "groups": [],
+        "overrides": {},
+        "deadline": "2026-11-22T23:59",
+        "submissions": {
+          "sample-st-01": "2026-11-23T02:00",
+          "sample-st-02": "2026-11-22T23:59",
+          "sample-st-03": "2026-11-22T23:59",
+          "sample-st-04": "2026-11-22T23:59",
+          "sample-st-05": "2026-11-23T02:00",
+          "sample-st-06": "2026-11-22T23:59",
+          "sample-st-07": "2026-11-22T23:59",
+          "sample-st-08": "2026-11-22T23:59",
+          "sample-st-09": "2026-11-23T02:00",
+          "sample-st-10": "2026-11-22T23:59",
+          "sample-st-11": "2026-11-22T23:59",
+          "sample-st-12": "2026-11-22T23:59",
+          "sample-st-13": "2026-11-23T02:00",
+          "sample-st-14": "2026-11-22T23:59",
+          "sample-st-15": "2026-11-22T23:59",
+          "sample-st-16": "2026-11-22T23:59",
+          "sample-st-17": "2026-11-23T02:00",
+          "sample-st-18": "2026-11-22T23:59",
+          "sample-st-19": "2026-11-22T23:59",
+          "sample-st-20": "2026-11-22T23:59",
+          "sample-st-21": "2026-11-23T02:00",
+          "sample-st-22": "2026-11-22T23:59",
+          "sample-st-23": "2026-11-22T23:59",
+          "sample-st-24": "2026-11-22T23:59",
+          "sample-st-25": "2026-11-23T02:00",
+          "sample-st-26": "2026-11-22T23:59",
+          "sample-st-27": "2026-11-22T23:59",
+          "sample-st-28": "2026-11-22T23:59",
+          "sample-st-29": "2026-11-23T02:00",
+          "sample-st-30": "2026-11-22T23:59"
+        },
+        "notes": {}
+      }
+    ],
+    "selectedAssignmentId": "sample-sy-task-1",
+    "students": [
+      {
+        "id": "sample-st-01",
+        "name": "Alex Chen",
+        "studentId": "z5200001",
+        "elp": false
+      },
+      {
+        "id": "sample-st-02",
+        "name": "Priya Shah",
+        "studentId": "z5200002",
+        "elp": true
+      },
+      {
+        "id": "sample-st-03",
+        "name": "Jordan Lee",
+        "studentId": "z5200003",
+        "elp": false
+      },
+      {
+        "id": "sample-st-04",
+        "name": "Maya Patel",
+        "studentId": "z5200004",
+        "elp": false
+      },
+      {
+        "id": "sample-st-05",
+        "name": "Sam Taylor",
+        "studentId": "z5200005",
+        "elp": true
+      },
+      {
+        "id": "sample-st-06",
+        "name": "Olivia Nguyen",
+        "studentId": "z5200006",
+        "elp": false
+      },
+      {
+        "id": "sample-st-07",
+        "name": "Kai Thompson",
+        "studentId": "z5200007",
+        "elp": false
+      },
+      {
+        "id": "sample-st-08",
+        "name": "Amira Hassan",
+        "studentId": "z5200008",
+        "elp": false
+      },
+      {
+        "id": "sample-st-09",
+        "name": "Charlie Wilson",
+        "studentId": "z5200009",
+        "elp": false
+      },
+      {
+        "id": "sample-st-10",
+        "name": "Isabella Wong",
+        "studentId": "z5200010",
+        "elp": false
+      },
+      {
+        "id": "sample-st-11",
+        "name": "Noah Martin",
+        "studentId": "z5200011",
+        "elp": true
+      },
+      {
+        "id": "sample-st-12",
+        "name": "Sofia Garcia",
+        "studentId": "z5200012",
+        "elp": false
+      },
+      {
+        "id": "sample-st-13",
+        "name": "Ethan Park",
+        "studentId": "z5200013",
+        "elp": false
+      },
+      {
+        "id": "sample-st-14",
+        "name": "Zara Ali",
+        "studentId": "z5200014",
+        "elp": false
+      },
+      {
+        "id": "sample-st-15",
+        "name": "Luca Rossi",
+        "studentId": "z5200015",
+        "elp": false
+      },
+      {
+        "id": "sample-st-16",
+        "name": "Grace Kim",
+        "studentId": "z5200016",
+        "elp": false
+      },
+      {
+        "id": "sample-st-17",
+        "name": "Avery Brown",
+        "studentId": "z5200017",
+        "elp": false
+      },
+      {
+        "id": "sample-st-18",
+        "name": "Elijah Davis",
+        "studentId": "z5200018",
+        "elp": false
+      },
+      {
+        "id": "sample-st-19",
+        "name": "Mia Robinson",
+        "studentId": "z5200019",
+        "elp": false
+      },
+      {
+        "id": "sample-st-20",
+        "name": "Harper Singh",
+        "studentId": "z5200020",
+        "elp": false
+      },
+      {
+        "id": "sample-st-21",
+        "name": "Leo Johnson",
+        "studentId": "z5200021",
+        "elp": false
+      },
+      {
+        "id": "sample-st-22",
+        "name": "Aisha Rahman",
+        "studentId": "z5200022",
+        "elp": false
+      },
+      {
+        "id": "sample-st-23",
+        "name": "Oscar Miller",
+        "studentId": "z5200023",
+        "elp": true
+      },
+      {
+        "id": "sample-st-24",
+        "name": "Ruby Evans",
+        "studentId": "z5200024",
+        "elp": false
+      },
+      {
+        "id": "sample-st-25",
+        "name": "Daniel Cooper",
+        "studentId": "z5200025",
+        "elp": false
+      },
+      {
+        "id": "sample-st-26",
+        "name": "Chloe Lim",
+        "studentId": "z5200026",
+        "elp": false
+      },
+      {
+        "id": "sample-st-27",
+        "name": "Riley Morgan",
+        "studentId": "z5200027",
+        "elp": false
+      },
+      {
+        "id": "sample-st-28",
+        "name": "Hannah Scott",
+        "studentId": "z5200028",
+        "elp": false
+      },
+      {
+        "id": "sample-st-29",
+        "name": "Aria Thomas",
+        "studentId": "z5200029",
+        "elp": false
+      },
+      {
+        "id": "sample-st-30",
+        "name": "Finn Walker",
+        "studentId": "z5200030",
+        "elp": false,
+        "withdrawnFromAssessmentId": "sample-sy-task-3"
+      }
+    ],
+    "selectedStudentId": "sample-st-01",
+    "classYear": 2026,
+    "classPeriod": "Term 3",
+    "courseFramework": "sy",
+    "courseResolutions": {
+      "sample-st-01": {
+        "waived": {
+          "sample-sy-task-2": {
+            "at": "2026-12-02T10:15:00+11:00",
+            "basis": "v1:1450:912e8760",
+            "note": ""
+          }
+        },
+        "outcome": null,
+        "history": [
+          {
+            "id": "sy-event-1",
+            "at": "2026-12-02T10:15:00+11:00",
+            "action": "waive-hurdle",
+            "assessmentId": "sample-sy-task-2",
+            "description": "Hurdle overridden; original US criterion selection retained.",
+            "note": "",
+            "evidence": {
+              "assessmentId": "sample-sy-task-2",
+              "assessmentName": "Task 2 / Collaborative hurdle",
+              "gradingSystem": "competency",
+              "criteria": [
+                {
+                  "id": "sy2c1",
+                  "title": "Collaborative practice",
+                  "weight": 30
+                },
+                {
+                  "id": "sy2c2",
+                  "title": "Accessibility requirements",
+                  "weight": 35
+                },
+                {
+                  "id": "sy2c3",
+                  "title": "Iteration",
+                  "weight": 35
+                }
+              ],
+              "selections": {
+                "sy2c1": "SY",
+                "sy2c2": "US",
+                "sy2c3": "SY"
+              },
+              "prePenaltyMark": 65,
+              "finalMark": 65,
+              "outcome": "US",
+              "submittedAt": "2026-11-16T02:00",
+              "deadline": "2026-11-15T23:59"
+            }
+          }
+        ]
+      },
+      "sample-st-09": {
+        "waived": {},
+        "outcome": {
+          "grade": "FL",
+          "at": "2026-12-02T11:00:00+11:00",
+          "basis": "",
+          "note": "Convenor review"
+        },
+        "history": [
+          {
+            "id": "sy-event-2",
+            "at": "2026-12-02T11:00:00+11:00",
+            "action": "outcome-override",
+            "grade": "FL",
+            "description": "Course outcome manually recorded as FL; original competency results retained.",
+            "note": "Convenor review",
+            "evidence": {
+              "calculated": "Hurdle not met",
+              "numericalMark": null,
+              "assessments": [
+                {
+                  "assessmentId": "sample-sy-task-1",
+                  "assessmentName": "Task 1 / Foundational competency",
+                  "gradingSystem": "competency",
+                  "criteria": [
+                    {
+                      "id": "sy1c1",
+                      "title": "Research ethics",
+                      "weight": 40
+                    },
+                    {
+                      "id": "sy1c2",
+                      "title": "Documentation",
+                      "weight": 35
+                    },
+                    {
+                      "id": "sy1c3",
+                      "title": "Communication",
+                      "weight": 25
+                    }
+                  ],
+                  "selections": {
+                    "sy1c1": "SY",
+                    "sy1c2": "US",
+                    "sy1c3": "SY"
+                  },
+                  "prePenaltyMark": 65,
+                  "finalMark": 65,
+                  "outcome": "US",
+                  "submittedAt": "2026-11-09T02:00",
+                  "deadline": "2026-11-08T23:59"
+                },
+                {
+                  "assessmentId": "sample-sy-task-2",
+                  "assessmentName": "Task 2 / Collaborative hurdle",
+                  "gradingSystem": "competency",
+                  "criteria": [
+                    {
+                      "id": "sy2c1",
+                      "title": "Collaborative practice",
+                      "weight": 30
+                    },
+                    {
+                      "id": "sy2c2",
+                      "title": "Accessibility requirements",
+                      "weight": 35
+                    },
+                    {
+                      "id": "sy2c3",
+                      "title": "Iteration",
+                      "weight": 35
+                    }
+                  ],
+                  "selections": {
+                    "sy2c1": "SY",
+                    "sy2c2": "SY",
+                    "sy2c3": "SY"
+                  },
+                  "prePenaltyMark": 100,
+                  "finalMark": 100,
+                  "outcome": "SY",
+                  "submittedAt": "2026-11-15T23:59",
+                  "deadline": "2026-11-15T23:59"
+                },
+                {
+                  "assessmentId": "sample-sy-task-3",
+                  "assessmentName": "Task 3 / Reflective competency",
+                  "gradingSystem": "competency",
+                  "criteria": [
+                    {
+                      "id": "sy3c1",
+                      "title": "Safe practice",
+                      "weight": 50
+                    },
+                    {
+                      "id": "sy3c2",
+                      "title": "Professional communication",
+                      "weight": 50
+                    }
+                  ],
+                  "selections": {
+                    "sy3c1": "SY",
+                    "sy3c2": "SY"
+                  },
+                  "prePenaltyMark": 100,
+                  "finalMark": 100,
+                  "outcome": "SY",
+                  "submittedAt": "2026-11-23T02:00",
+                  "deadline": "2026-11-22T23:59"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
