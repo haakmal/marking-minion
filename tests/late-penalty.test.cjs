@@ -82,3 +82,63 @@ test('competency rubric retains no automatic numeric late penalty', () => {
   assert.equal(ctx.latePenaltyInfo(st, assessment, 100).adjustedMark, 100);
   assert.equal(ctx.latePenaltyInfo(st, assessment, 100).rate, 0);
 });
+
+// The same timing description is used in the workspace and printed reports.
+vm.runInContext(extract('function latenessText(', 'function renderLateness('), ctx);
+
+test('timing status differentiates on-time, grace, and penalised submissions', () => {
+  const samples = [
+    ['2026-10-01T11:59', 'On time', 0],
+    ['2026-10-01T12:00', 'On time', 0],
+    ['2026-10-01T12:01', 'On time (within grace period)', 0],
+    ['2026-10-01T12:15', 'On time (within grace period)', 0],
+    ['2026-10-01T12:30', 'On time (within grace period)', 0],
+    ['2026-10-01T12:31', 'Late 31m', 0.05],
+    ['2026-10-01T13:01', 'Late 1h 1m', 0.05],
+  ];
+  assessment.gradingSystem = 'standard';
+  for (const [submitted, expected, expectedRate] of samples) {
+    assessment.submissions[st.id] = submitted;
+    assert.equal(ctx.latenessText(st, assessment), expected, `Time ${submitted}`);
+    assert.equal(ctx.latePenaltyInfo(st, assessment).rate, expectedRate, `Penalty ${submitted}`);
+  }
+});
+
+test('a missing deadline or submission yields no timing status', () => {
+  const deadline = assessment.deadline;
+  const submitted = assessment.submissions[st.id];
+  assessment.deadline = '';
+  assert.equal(ctx.latenessText(st, assessment), '—');
+  assessment.deadline = deadline;
+  assessment.submissions[st.id] = '';
+  assert.equal(ctx.latenessText(st, assessment), '—');
+  assessment.submissions[st.id] = submitted;
+});
+
+test('submission timing displays grace status without duplicate grace text', () => {
+  const elements = {
+    lateDeadline: { value: '' },
+    lateSubmitted: { value: '', disabled: false },
+    lateResult: { textContent: '', classList: { toggle() {} } },
+    lateHint: { textContent: '' },
+    latePenaltyDetail: { textContent: '', hidden: true },
+  };
+  ctx.document = { getElementById: (id) => {
+    assert.ok(elements[id], `Unknown rendered element ${id}`);
+    return elements[id];
+  } };
+  ctx.isWithdrawn = () => false;
+  ctx.hasOverride = () => false;
+  ctx.isComplete = () => true;
+  ctx.bandByKey = (key) => Object.hasOwn(numericBands, key) ? { key } : null;
+  ctx.formatMark = (value) => Number(value).toFixed(2);
+  vm.runInContext(extract('function renderLateness(', 'for (const [field, shared] of ['), ctx);
+  assessment.submissions[st.id] = '2026-10-01T12:15';
+  ctx.renderLateness(st, assessment);
+  assert.equal(elements.lateResult.textContent, 'On time (within grace period)');
+  assert.equal(elements.latePenaltyDetail.hidden, true);
+  assessment.submissions[st.id] = '2026-10-01T12:31';
+  ctx.renderLateness(st, assessment);
+  assert.ok(elements.lateResult.textContent.startsWith('Late 31m ·'));
+  assert.equal(elements.latePenaltyDetail.hidden, false);
+});

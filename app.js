@@ -2207,6 +2207,7 @@ function latenessText(student, assignment) {
   if (!deadline || !submitted || !validLocalDateTime(deadline) || !validLocalDateTime(submitted)) return "—";
   const minutes = Math.max(0, Math.ceil((new Date(submitted) - new Date(deadline)) / 60000));
   if (!minutes) return "On time";
+  if (minutes <= LATE_GRACE_MINUTES) return "On time (within grace period)";
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
   return `Late ${hours ? `${hours}h ` : ""}${remainder ? `${remainder}m` : hours ? "" : "0m"}`.trim();
@@ -2225,9 +2226,7 @@ function renderLateness(student, assignment) {
     ? hasMark
       ? `${timing} · −${info.deduction.toFixed(2)} marks (${Math.round(info.rate * 100)}%${complete ? "" : ", provisional"})`
       : `${timing} · ${Math.round(info.rate * 100)}% penalty (mark pending)`
-    : info.minutes > 0 && info.minutes <= LATE_GRACE_MINUTES
-      ? `${timing} · within 30-minute grace period`
-      : timing;
+    : timing;
   if (isCompetency(assignment) && timing.startsWith("Late ")) result.textContent = `${timing} · competency timing recorded (no numerical penalty)`;
   document.getElementById("lateHint").textContent = isCompetency(assignment)
     ? "Competency grading: lateness is recorded but no numeric deduction applies. Check Moodle and applicable assessment procedures."
