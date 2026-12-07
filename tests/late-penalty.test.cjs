@@ -29,6 +29,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 vm.runInContext(extract('function calculateStudent(', '// UNSW late-submission penalties'), ctx);
+vm.runInContext(extract('function hasExtension(', '// Shared group timing takes precedence'), ctx);
 vm.runInContext(extract('const LATE_GRACE_MINUTES =', 'function finalAssessmentMark('), ctx);
 
 const st = { id: 'student-1' };
@@ -118,6 +119,9 @@ test('a missing deadline or submission yields no timing status', () => {
 test('submission timing displays grace status without duplicate grace text', () => {
   const elements = {
     lateDeadline: { value: '' },
+    lateExtensionReceived: { checked: false, disabled: false },
+    lateExtensionField: { hidden: true },
+    lateExtensionDeadline: { value: '', disabled: false },
     lateSubmitted: { value: '', disabled: false },
     lateResult: { textContent: '', classList: { toggle() {} } },
     lateHint: { textContent: '' },
@@ -141,4 +145,112 @@ test('submission timing displays grace status without duplicate grace text', () 
   ctx.renderLateness(st, assessment);
   assert.ok(elements.lateResult.textContent.startsWith('Late 31m ·'));
   assert.equal(elements.latePenaltyDetail.hidden, false);
+});
+
+
+test('extension replaces the assessment due date for one student only', () => {
+  const another = { id: 'student-2' };
+  assessment.deadline = '2026-10-01T12:00';
+  assessment.submissions[st.id] = '2026-10-02T13:00';
+  assessment.submissions[another.id] = '2026-10-02T13:00';
+  assessment.extensions = { [st.id]: '2026-10-02T12:00' };
+  assert.equal(ctx.latePenaltyInfo(st, assessment).rate, 0.05);  // 1h after new deadline
+  assert.equal(ctx.latePenaltyInfo(another, assessment).rate, 0.1); // 25h after original
+  assert.equal(ctx.latenessText(st, assessment), 'Late 1h');
+  assessment.extensions[st.id] = '2026-10-02T13:00';
+  assert.equal(ctx.latenessText(st, assessment), 'On time');
+  assert.equal(ctx.latePenaltyInfo(st, assessment).adjustedMark, 43.5);
+  assert.equal(assessment.deadline, '2026-10-01T12:00');
+  delete assessment.extensions[st.id];
+  assert.equal(ctx.latePenaltyInfo(st, assessment).adjustedMark, 33.5);
+});
+
+test('extension grace period uses the new deadline boundary', () => {
+  assessment.extensions = { [st.id]: '2026-10-03T12:00' };
+  assessment.submissions[st.id] = '2026-10-03T12:30';
+  assert.equal(ctx.latenessText(st, assessment), 'On time (within grace period)');
+  assert.equal(ctx.latePenaltyInfo(st, assessment).rate, 0);
+  assessment.submissions[st.id] = '2026-10-03T12:31';
+  assert.equal(ctx.latePenaltyInfo(st, assessment).rate, 0.05);
+  assert.equal(ctx.latePenaltyInfo(st, assessment).adjustedMark, 38.5);
+});
+
+test('new extension with missing date flags the status and never falls back to original deadline', () => {
+  assessment.extensions = { [st.id]: '' };
+  assert.equal(ctx.effectiveDeadline(st, assessment), '');
+  assert.equal(ctx.latenessText(st, assessment), 'Extension deadline required');
+  assert.equal(ctx.latePenaltyInfo(st, assessment).rate, 0);
+});
+
+test('individual extensions can produce different outcomes for the same group timestamp', () => {
+  const st2 = { id: 'student-2' };
+  assessment.extensions = { [st.id]: '2026-10-03T12:00' };
+  assessment.submissions[st.id] = '2026-10-02T12:00';
+  assessment.submissions[st2.id] = '2026-10-02T12:00';
+  assert.equal(ctx.latenessText(st, assessment), 'On time');
+  assert.equal(ctx.latePenaltyInfo(st2, assessment).rate, 0.05);
+  // Underlying shared rubric selections and original assessment deadline remain intact.
+  assert.equal(assessment.deadline, '2026-10-01T12:00');
+});
+
+test('validator accepts extension map and rejects unknown students or malformed dates', () => {
+  ctx.structuredClone = structuredClone;
+  ctx.COURSE_FRAMEWORKS = ['numeric','hybrid','sy'];
+  ctx.hydrateGradingState = (data) => data;
+  vm.runInContext(extract('function validateImportedState(', 'function downloadJSON('), ctx);
+  const data = {
+    className: 'Sample', classYear: 2026, classPeriod: '', courseFramework: 'numeric',
+    students: [{ ...st, name: 'Student Example', studentId: 'z000001' }], assignments: [{
+      id: 'a1', name: 'Assessment', weight: 100, type: 'individual', deadline: '2026-10-01T12:00',
+      gradingSystem: 'standard', marks: { [st.id]: { R1: 'PS' } },
+      extensions: { [st.id]: '2026-10-02T12:00' },
+      criteria: [{ id: 'R1', title: 'Criterion 1', weight: 100 }],
+    }],
+    selectedAssignmentId: 'a1', selectedStudentId: st.id,
+  };
+  // Validator uses native VM arrays; it returns a full copy of the import.
+  const valid = ctx.validateImportedState(data);
+  assert.equal(valid.assignments[0].extensions[st.id], '2026-10-02T12:00');
+  const legacy = structuredClone(data); delete legacy.assignments[0].extensions;
+  assert.equal(ctx.validateImportedState(legacy).assignments[0].marks[st.id].R1, 'PS');
+  const badStudent = structuredClone(data); badStudent.assignments[0].extensions = { unknown: '2026-10-02T12:00' };
+  assert.throws(() => ctx.validateImportedState(badStudent), /Invalid student extension deadline/);
+  const badDate = structuredClone(data); badDate.assignments[0].extensions[st.id] = 'not a date';
+  assert.throws(() => ctx.validateImportedState(badDate), /Invalid student extension deadline/);
+});
+
+test('extension checkbox and date input update only the current student record', () => {
+  const handlers = {};
+  let saved = 0, redrawn = 0, focused = 0;
+  ctx.currentStudent = () => st;
+  ctx.currentAssignment = () => assessment;
+  ctx.isWithdrawn = () => false;
+  ctx.saveState = () => { saved++; };
+  ctx.render = () => { redrawn++; };
+  ctx.document = { getElementById: (id) => ({
+    addEventListener: (type, callback) => { handlers[`${id}:${type}`] = callback; },
+    focus: () => { focused++; },
+  }) };
+  assessment.extensions = {};
+  vm.runInContext(extract('// Changing this checkbox never edits', '// Append the requested scope'), ctx);
+  handlers['lateExtensionReceived:change']({ target: { checked: true } });
+  assert.equal(assessment.extensions[st.id], '');
+  assert.equal(focused, 1);
+  handlers['lateExtensionDeadline:change']({ target: { value: '2026-10-03T12:00' } });
+  assert.equal(assessment.extensions[st.id], '2026-10-03T12:00');
+  assert.equal(assessment.deadline, '2026-10-01T12:00');
+  handlers['lateExtensionReceived:change']({ target: { checked: false } });
+  assert.equal(Object.hasOwn(assessment.extensions, st.id), false);
+  assert.equal(saved, 3);
+  assert.equal(redrawn, 3);
+});
+
+test('print extension detail identifies the effective date without modifying the record', () => {
+  ctx.escapeHtml = s => String(s).replace(/</g, '&lt;');
+  assessment.extensions = { [st.id]: '2026-10-03T12:00' };
+  assert.match(ctx.extensionPrintDetail(st, assessment), /Extension/);
+  assert.match(ctx.extensionPrintDetail(st, assessment), /2026/);
+  assert.equal(ctx.extensionPrintDetail({ id: 'student-2' }, assessment), '');
+  assessment.extensions[st.id] = '';
+  assert.match(ctx.extensionPrintDetail(st, assessment), /deadline pending/);
 });

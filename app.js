@@ -138,6 +138,9 @@ function hydrateGradingState(data) {
     if (!Number.isFinite(a.competencyThreshold)) a.competencyThreshold = 100;
     if (typeof a.hurdle !== "boolean") a.hurdle = false;
     if (!Number.isFinite(a.hurdleMinimum)) a.hurdleMinimum = 50;
+    // A separate optional deadline for each student. Presence of an empty
+    // value means an extension was recorded but its deadline is still pending.
+    if (!a.extensions || typeof a.extensions !== "object" || Array.isArray(a.extensions)) a.extensions = {};
   }
 }
 function frameworkIssues() {
@@ -178,7 +181,8 @@ function basisSignature(student) {
     hurdleMinimum: a.hurdleMinimum, competencyRule: a.competencyRule,
     competencyThreshold: a.competencyThreshold, criteria: a.criteria,
     marks: studentMarks(student, a), override: manualMark(student, a),
-    submission: effectiveSubmission(student, a), deadline: a.deadline,
+    submission: effectiveSubmission(student, a), deadline: effectiveDeadline(student, a),
+    assessmentDeadline: a.deadline, extensionReceived: hasExtension(student, a),
   })).concat([{ framework: framework(), withdrawnFrom: student.withdrawnFromAssessmentId || null,
     waivedHurdles: Object.keys(state.courseResolutions?.[student.id]?.waived || {}).sort() }]));
   let hash = 2166136261;
@@ -196,7 +200,10 @@ function assessmentEvidenceSnapshot(student, assessment) {
     prePenaltyMark: ready ? calculateStudent(student, assessment) : null,
     finalMark: ready ? finalAssessmentMark(student, assessment) : null,
     outcome: ready ? (isCompetency(assessment) ? competencyResult(student, assessment).grade : gradeForMark(finalAssessmentMark(student, assessment))) : "In progress",
-    submittedAt: effectiveSubmission(student, assessment), deadline: assessment.deadline || "",
+    submittedAt: effectiveSubmission(student, assessment),
+    deadline: effectiveDeadline(student, assessment),
+    assessmentDeadline: assessment.deadline || "",
+    extensionReceived: hasExtension(student, assessment),
   };
 }
 function hurdleResults(student) {
@@ -475,7 +482,9 @@ function latePenaltyRate(minutes) {
   return (Math.ceil(minutes / LATE_DAY_MINUTES) * 5) / 100;
 }
 function latePenaltyInfo(student, assessment, originalMark = calculateStudent(student, assessment)) {
-  const deadline = assessment?.deadline || "";
+  // Approved individual extensions replace the original deadline for this
+  // student only, including in group assessments with shared submissions.
+  const deadline = effectiveDeadline(student, assessment);
   const submitted = student && assessment ? effectiveSubmission(student, assessment) : "";
   const valid = !!deadline && !!submitted && validLocalDateTime(deadline) && validLocalDateTime(submitted);
   const minutes = valid ? Math.max(0, Math.ceil((new Date(submitted) - new Date(deadline)) / 60000)) : null;
@@ -895,6 +904,7 @@ function renderStudents() {
         delete a.marks[student.id];
         if (a.overrides) delete a.overrides[student.id];
         if (a.submissions) delete a.submissions[student.id];
+        if (a.extensions) delete a.extensions[student.id];
         if (a.notes) delete a.notes[student.id];
         if (a.groups) {
           a.groups.forEach((g) => {
@@ -1001,6 +1011,10 @@ function renderMarking() {
     closeInlineMarkEditor();
     // Prevent stale submission timing from remaining visible after a full reset.
     document.getElementById("lateSubmitted").value = "";
+    document.getElementById("lateExtensionReceived").checked = false;
+    document.getElementById("lateExtensionReceived").disabled = true;
+    document.getElementById("lateExtensionDeadline").value = "";
+    document.getElementById("lateExtensionField").hidden = true;
     document.getElementById("lateResult").textContent = "—";
     renderStudentNote(null, assignment);
     document.getElementById("courseOutcomePanel").hidden = true;
@@ -1292,6 +1306,10 @@ els.resetBtn.addEventListener("click", () => {
   document.getElementById("rosterSearch").value = "";
   document.getElementById("lateDeadline").value = "";
   document.getElementById("lateSubmitted").value = "";
+  document.getElementById("lateExtensionReceived").checked = false;
+  document.getElementById("lateExtensionReceived").disabled = true;
+  document.getElementById("lateExtensionDeadline").value = "";
+  document.getElementById("lateExtensionField").hidden = true;
   document.getElementById("lateResult").textContent = "—";
   document.getElementById("rosterImportStatus").textContent = "";
   document.getElementById("analyticsScope").value = "current";
@@ -1595,6 +1613,14 @@ function validateImportedState(data) {
     if (a.hurdleMinimum !== undefined && (!Number.isFinite(a.hurdleMinimum) || a.hurdleMinimum < 0 || a.hurdleMinimum > 100)) throw new Error("Invalid hurdle minimum.");
     if (a.deadline !== undefined && (typeof a.deadline !== "string" || !validLocalDateTime(a.deadline)))
       throw new Error("Invalid assessment deadline.");
+    if (a.extensions !== undefined) {
+      if (!a.extensions || typeof a.extensions !== "object" || Array.isArray(a.extensions))
+        throw new Error("Invalid assessment extensions.");
+      for (const [sid, value] of Object.entries(a.extensions)) {
+        if (!ids.has(sid) || typeof value !== "string" || !validLocalDateTime(value))
+          throw new Error("Invalid student extension deadline.");
+      }
+    }
     if (a.submissions !== undefined) {
       if (!a.submissions || typeof a.submissions !== "object" || Array.isArray(a.submissions)) throw new Error("Invalid submission times.");
       for (const [sid, value] of Object.entries(a.submissions)) {
@@ -2171,6 +2197,24 @@ function validLocalDateTime(value) {
     `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}` === value
   );
 }
+// Extension deadlines are personal even when group submission timestamps are shared.
+// An empty extension deadline must NOT fall back to the original assessment due
+// date; an unset approved deadline needs explicit attention before calculating lateness.
+function hasExtension(student, assignment) {
+  return !!student && !!assignment &&
+    Object.prototype.hasOwnProperty.call(assignment.extensions || {}, student.id);
+}
+function effectiveDeadline(student, assignment) {
+  return hasExtension(student, assignment) ? assignment.extensions[student.id] : (assignment?.deadline || "");
+}
+function extensionPrintDetail(student, assignment) {
+  if (!hasExtension(student, assignment)) return "";
+  const deadline = effectiveDeadline(student, assignment);
+  const label = deadline && validLocalDateTime(deadline)
+    ? new Date(deadline).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })
+    : "deadline pending";
+  return `<small class="print-extension-detail">Extension · ${escapeHtml(label)}</small>`;
+}
 // Shared group timing takes precedence over legacy per-student timestamps.
 // For existing sessions without a group timestamp, prefer the first recorded
 // member time in roster order, so each member displays the same result.
@@ -2202,7 +2246,8 @@ function detachSubmission(studentId, assignment, group) {
   else delete assignment.submissions[studentId];
 }
 function latenessText(student, assignment) {
-  const deadline = assignment.deadline || "";
+  const deadline = effectiveDeadline(student, assignment);
+  if (hasExtension(student, assignment) && !deadline) return "Extension deadline required";
   const submitted = effectiveSubmission(student, assignment);
   if (!deadline || !submitted || !validLocalDateTime(deadline) || !validLocalDateTime(submitted)) return "—";
   const minutes = Math.max(0, Math.ceil((new Date(submitted) - new Date(deadline)) / 60000));
@@ -2215,8 +2260,15 @@ function latenessText(student, assignment) {
 function renderLateness(student, assignment) {
   document.getElementById("lateDeadline").value = validLocalDateTime(assignment.deadline || "") ? assignment.deadline || "" : "";
   const submitted = effectiveSubmission(student, assignment);
+  const withdrawn = isWithdrawn(student, assignment);
   document.getElementById("lateSubmitted").value = validLocalDateTime(submitted) ? submitted : "";
-  document.getElementById("lateSubmitted").disabled = isWithdrawn(student, assignment);
+  document.getElementById("lateSubmitted").disabled = withdrawn;
+  const extended = hasExtension(student, assignment);
+  document.getElementById("lateExtensionReceived").checked = extended;
+  document.getElementById("lateExtensionReceived").disabled = withdrawn;
+  document.getElementById("lateExtensionField").hidden = !extended;
+  document.getElementById("lateExtensionDeadline").value = extended ? effectiveDeadline(student, assignment) : "";
+  document.getElementById("lateExtensionDeadline").disabled = withdrawn;
   const info = latePenaltyInfo(student, assignment);
   const timing = latenessText(student, assignment);
   const result = document.getElementById("lateResult");
@@ -2228,9 +2280,11 @@ function renderLateness(student, assignment) {
       : `${timing} · ${Math.round(info.rate * 100)}% penalty (mark pending)`
     : timing;
   if (isCompetency(assignment) && timing.startsWith("Late ")) result.textContent = `${timing} · competency timing recorded (no numerical penalty)`;
-  document.getElementById("lateHint").textContent = isCompetency(assignment)
-    ? "Competency grading: lateness is recorded but no numeric deduction applies. Check Moodle and applicable assessment procedures."
-    : "Indicative automatic late deduction. Verify the deadline, any approved extensions and Moodle before finalising grades.";
+  document.getElementById("lateHint").textContent = extended && !effectiveDeadline(student, assignment)
+    ? "Enter the approved extension deadline to calculate lateness. The original assessment deadline is unchanged."
+    : isCompetency(assignment)
+      ? "Competency grading: lateness is recorded but no numeric deduction applies. Check Moodle and applicable assessment procedures."
+      : "Indicative automatic late deduction, using the extension deadline where recorded. Verify against Moodle.";
   result.classList.toggle("has-penalty", info.applied);
   const detail = document.getElementById("latePenaltyDetail");
   detail.hidden = !info.applied || !hasMark;
@@ -2257,6 +2311,27 @@ for (const [field, shared] of [
     render();
   });
 }
+// Changing this checkbox never edits the assessment-wide deadline or a group's
+// submission timestamp. Only the selected student's extension is affected.
+document.getElementById("lateExtensionReceived").addEventListener("change", (event) => {
+  const student = currentStudent(), assignment = currentAssignment();
+  if (!student || !assignment || isWithdrawn(student, assignment)) return;
+  assignment.extensions ||= {};
+  if (event.target.checked) assignment.extensions[student.id] = "";
+  else delete assignment.extensions[student.id];
+  saveState();
+  render();
+  if (event.target.checked) document.getElementById("lateExtensionDeadline").focus();
+});
+document.getElementById("lateExtensionDeadline").addEventListener("change", (event) => {
+  const student = currentStudent(), assignment = currentAssignment();
+  if (!student || !assignment || isWithdrawn(student, assignment) || !hasExtension(student, assignment)) return;
+  const value = event.target.value;
+  if (!validLocalDateTime(value)) return;
+  assignment.extensions[student.id] = value;
+  saveState();
+  render();
+});
 // Append the requested scope's chart at the end of the register, independently
 // of the on-screen analytics selection. Incomplete students are excluded.
 function printableMarkDistribution(assessment, allAssessments) {
@@ -2322,7 +2397,7 @@ function renderFrameworkPrint(scope) {
     if (isWithdrawn(st, a)) return '<td class="print-assessment-cell">Withdrawn</td>';
     if (!isComplete(st, a)) return '<td class="print-assessment-cell">In progress</td>';
     const timing = latenessText(st, a);
-    const timeHtml = timing !== "—" ? `<small class="print-late">${escapeHtml(timing)}${isCompetency(a) && timing.startsWith("Late ") ? " · no numeric penalty" : ""}</small>` : "";
+    const timeHtml = (timing !== "—" ? `<small class="print-late">${escapeHtml(timing)}${isCompetency(a) && timing.startsWith("Late ") ? " · no numeric penalty" : ""}</small>` : "") + extensionPrintDetail(st, a);
     if (isCompetency(a)) {
       const info = competencyResult(st, a);
       const award = framework() === "hybrid" && a.competencyCredit ? (info.met ? Number(a.weight) || 0 : 0) : null;
@@ -2368,7 +2443,7 @@ function renderFrameworkPrint(scope) {
       const overall = !completed ? "—" : (isCompetency(assessment) ? "" : markedValueHtml(finalAssessmentMark(st, assessment), hasOverride(st, assessment), latePenaltyInfo(st, assessment)));
       const hurdle = hurdleResults(st).find((h) => h.assessment.id === assessment.id);
       const hlabel = hurdle ? (hurdle.waiver ? "Waived" : !hurdle.ready ? "Pending" : hurdle.actual ? "Met" : "Not met") : "Not a hurdle";
-      return `<tr>${nameCells(st, [assessment])}${bands}${isCompetency(assessment) ? "" : `<td class="print-overall-cell">${overall}</td>`}<td class="print-grade-cell">${gradeLabel(outcome)}</td><td class="print-hurdle-cell">${hlabel}${latenessText(st, assessment) !== "—" ? `<small>${escapeHtml(latenessText(st, assessment))}${isCompetency(assessment) ? " · no numeric penalty" : ""}</small>` : ""}</td></tr>${printHistory(st, assessment.criteria.length + (isCompetency(assessment) ? 4 : 5))}`;
+      return `<tr>${nameCells(st, [assessment])}${bands}${isCompetency(assessment) ? "" : `<td class="print-overall-cell">${overall}</td>`}<td class="print-grade-cell">${gradeLabel(outcome)}</td><td class="print-hurdle-cell">${hlabel}${latenessText(st, assessment) !== "—" ? `<small>${escapeHtml(latenessText(st, assessment))}${isCompetency(assessment) ? " · no numeric penalty" : ""}</small>` : ""}${extensionPrintDetail(st, assessment)}</td></tr>${printHistory(st, assessment.criteria.length + (isCompetency(assessment) ? 4 : 5))}`;
     }).join("");
     table = `<table class="print-register-table print-assessment-table print-framework-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}${isCompetency(assessment) ? "" : "<th>Mark /100</th>"}<th>Outcome</th><th class="print-hurdle-heading">Hurdle / timing</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
@@ -2417,13 +2492,14 @@ function renderBaseCohortPrint() {
     return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${withdrawalNote}${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
   };
   // Keep the duration while replacing the word "Late" with the shared LT marker.
-  const printTiming = (timing) => {
-    if (!timing || timing === "—") return "";
-    if (!timing.startsWith("Late ")) return `<small class="print-late">${escapeHtml(timing)}</small>`;
-    return `<small class="print-late">${indicator("late", "Late submission")} <span class="print-late-duration">${escapeHtml(timing.slice(5))}</span></small>`;
+  const printTiming = (timing, student = null, assessment = null) => {
+    const extension = student && assessment ? extensionPrintDetail(student, assessment) : "";
+    if (!timing || timing === "—") return extension;
+    if (!timing.startsWith("Late ")) return `<small class="print-late">${escapeHtml(timing)}</small>${extension}`;
+    return `<small class="print-late">${indicator("late", "Late submission")} <span class="print-late-duration">${escapeHtml(timing.slice(5))}</span></small>${extension}`;
   };
-  const gradeCell = (grade, late = "") =>
-    `<td class="print-grade-cell"><span class="print-grade-main">${grade}</span>${printTiming(late)}</td>`;
+  const gradeCell = (grade, late = "", student = null, assessment = null) =>
+    `<td class="print-grade-cell"><span class="print-grade-main">${grade}</span>${printTiming(late, student, assessment)}</td>`;
   // Separate table rows keep long feedback out of the name cell and preserve alignment.
   const studentNoteRow = (st, relevantAssessments, columnCount) => {
     const notes = relevantAssessments.flatMap((a) => {
@@ -2457,7 +2533,7 @@ function renderBaseCohortPrint() {
             const mark = ready ? markedValueHtml(score, hasOverride(st, a), penalty) : "—";
             const weightedContribution = ready ? formatMark((score * a.weight) / 100) : null;
             const contributionText = `Weight ${formatMark(a.weight)}%${ready ? ` · Contributes ${weightedContribution} to course total` : ""}`;
-            return `<td class="print-assessment-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}<small>${contributionText}</small>${printTiming(timing)}</td>`;
+            return `<td class="print-assessment-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}<small>${contributionText}</small>${printTiming(timing, st, a)}</td>`;
           })
           .join("");
         const result = overallStudent(st);
@@ -2467,7 +2543,7 @@ function renderBaseCohortPrint() {
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong>${combinedPenalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(combinedPenalty))}</small>` : ""}</td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5% of the original assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. No hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5 percentage points of the maximum possible assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. No hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -2490,10 +2566,10 @@ function renderBaseCohortPrint() {
         const mark = ready ? markedValueHtml(score, hasOverride(st, assessment), penalty) : "—";
         const grade = ready ? gradeForMark(score) : "—";
         const timing = latenessText(st, assessment);
-        return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}</td>${gradeCell(grade, timing === "—" ? "" : timing)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
+        return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}</td>${gradeCell(grade, timing === "—" ? "" : timing, st, assessment)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5% of the original mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5 percentage points of the maximum possible assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;
   }
 }
 // The complete print transformation is invoked both from the button and from

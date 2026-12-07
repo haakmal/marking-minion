@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.9.9">v1.9.9</span>
+          <span class="version-label" aria-label="Version 1.9.10">v1.9.10</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -472,11 +472,21 @@
                 <span id="lateResult" class="late-result" role="status" aria-live="polite">—</span>
               </div>
               <div class="late-fields">
-                <div class="late-deadline-reference"><span>Deadline</span><strong id="lateDeadlineDisplay">Not set</strong></div>
+                <div class="late-deadline-reference"><span>Assessment deadline</span><strong id="lateDeadlineDisplay">Not set</strong></div>
                 <label
                   ><span>Student submission</span
                   ><input type="datetime-local" id="lateSubmitted" aria-label="Student submission date and time"
                 /></label>
+              </div>
+              <div class="late-extension-row">
+                <label class="late-extension-toggle" for="lateExtensionReceived">
+                  <input type="checkbox" id="lateExtensionReceived" />
+                  <span>Received extension</span>
+                </label>
+                <label class="late-extension-date" id="lateExtensionField" hidden>
+                  <span>New deadline</span>
+                  <input type="datetime-local" id="lateExtensionDeadline" aria-label="Student extension deadline" />
+                </label>
               </div>
               <p id="latePenaltyDetail" class="late-penalty-detail" hidden></p>
               <p class="late-hint" id="lateHint">Indicative automatic late deduction. Verify the deadline, any approved extensions and Moodle before finalising grades.</p>
