@@ -462,9 +462,11 @@ function calculateStudent(student, assignment = currentAssignment()) {
   return Math.round((total + Number.EPSILON) * 100) / 100;
 }
 
-// The supplied late-submission schedule deducts 5% of the awarded mark per
-// 24-hour band after a 30-minute grace period. Over 120 hours deducts 100%.
-// Penalties are derived, never stored or applied to rubric selections/overrides.
+// UNSW late-submission penalties deduct 5 percentage points of the maximum
+// possible assessment mark (100 here) per 24-hour band, NOT 5% of the earned
+// mark. Preserve the previously configured 30-minute grace period. Submissions
+// over 120 hours late receive zero. These deductions are derived, never stored
+// or applied to original rubric selections or manually overridden marks.
 const LATE_GRACE_MINUTES = 30;
 const LATE_DAY_MINUTES = 24 * 60;
 function latePenaltyRate(minutes) {
@@ -478,7 +480,10 @@ function latePenaltyInfo(student, assessment, originalMark = calculateStudent(st
   const valid = !!deadline && !!submitted && validLocalDateTime(deadline) && validLocalDateTime(submitted);
   const minutes = valid ? Math.max(0, Math.ceil((new Date(submitted) - new Date(deadline)) / 60000)) : null;
   const rate = valid && !isCompetency(assessment) ? latePenaltyRate(minutes) : 0;
-  const adjustedMark = Math.round((originalMark * (1 - rate) + Number.EPSILON) * 100) / 100;
+  // rate expresses the percentage of the *available* 100 marks, not the
+  // percentage of the mark earned. Do not allow a negative assessment result.
+  const possibleDeduction = rate * 100;
+  const adjustedMark = Math.round((Math.max(0, originalMark - possibleDeduction) + Number.EPSILON) * 100) / 100;
   return {
     minutes,
     rate,
