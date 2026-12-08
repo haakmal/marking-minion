@@ -59,6 +59,7 @@ const ctx={
   escapeHtml:(s)=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   indicator:()=>'<span>LT</span>',
   PRINT_ADVISORY:'',
+  printPrefs:{chart:'distribution'},
 };
 vm.createContext(ctx);
 vm.runInContext(extract('function validLocalDateTime(', '// Extension deadlines are personal'),ctx);

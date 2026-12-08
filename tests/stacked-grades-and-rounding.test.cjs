@@ -76,7 +76,7 @@ test('stacked grade categories follow actual FL/PS/CR/DN/HD thresholds',()=>{
   assert.match(svg,/aria-label="Grade distribution for 10 completed results:/);
   assert.match(svg,/FL: 2 of 10/);
   assert.match(svg,/HD: 2 of 10/);
-  assert.match(svg,/FL  2/);
+  assert.match(svg,/FL 2<\/text>/);
 });
 test('stacked chart handles empty data and narrow grade segments gracefully',()=>{
   assert.equal(context.stackedGradeChartSVG([]),'');
@@ -101,7 +101,7 @@ test('new controls and version label are present; grade counts hidden only in st
   assert.match(html,/id="stackedBtn"/);
   assert.match(html,/id="printChartStyle"/);
   assert.match(html,/value="both">Both charts/);
-  assert.match(html,/v1\.9\.12/);
+  assert.match(html,/v1\.9\.13/);
   assert.match(app,/gradeCounts\.hidden = analyticsView === "stacked"/);
   assert.match(css,/\.grade-counts\[hidden\] \{ display: none !important; \}/);
 });

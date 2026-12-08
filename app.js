@@ -1434,29 +1434,104 @@ function gradeDistribution(marks) {
     color: gradeColor(grade),
   }));
 }
-function stackedGradeChartSVG(marks) {
+// Each category contains one slot per student, ordered by mark within that
+// grade band. Pins are attached to those slots, not to a false 0–100 x-axis.
+// Print uses the same compact bars without interactive markers.
+function stackedGradeChartSVG(marks, { points = [], selectedStudentId = null } = {}) {
   if (!marks.length) return "";
-  const W = 800, H = 126, left = 16, right = 16, barY = 17, barH = 46;
+  const showPins = points.length > 0;
+  const lanes = showPins ? Math.min(10, Math.max(4, Math.ceil(points.length / 38))) : 0;
+  const W = 800, left = 16, right = 16, barY = showPins ? 18 + lanes * 18 : 10, barH = 37;
+  const H = barY + barH + 37;
   const width = W - left - right;
   const counts = gradeDistribution(marks);
+  const slots = new Map();
   let x = left;
   const segments = counts.map(({ grade, count, color }) => {
-    if (!count) return "";
+    const start = x;
     const w = width * count / marks.length;
-    const label = `${grade}: ${count} of ${marks.length} (${(count / marks.length * 100).toFixed(1)}%)`;
-    const content = `<rect x="${x.toFixed(3)}" y="${barY}" width="${w.toFixed(3)}" height="${barH}" fill="${color}"><title>${label}</title></rect>` +
-      (w >= 45 ? `<text x="${(x + w / 2).toFixed(3)}" y="${barY + barH / 2 + 5}" text-anchor="middle" font-size="15" fill="#111" font-weight="700">${grade}</text>` : "");
     x += w;
-    return content;
+    slots.set(grade, { start, width: w, count });
+    if (!count) return "";
+    const label = `${grade}: ${count} of ${marks.length} (${(count / marks.length * 100).toFixed(1)}%)`;
+    return `<rect x="${start.toFixed(3)}" y="${barY}" width="${w.toFixed(3)}" height="${barH}" fill="${color}"><title>${label}</title></rect>` +
+      (w >= 45 ? `<text x="${(start + w / 2).toFixed(3)}" y="${barY + barH / 2 + 5}" text-anchor="middle" font-size="15" fill="#111" font-weight="700">${grade}</text>` : "");
   }).join("");
-  const legend = counts.map(({ grade, count, color }, i) => {
-    const itemX = left + i * width / 5;
-    return `<rect x="${itemX}" y="86" width="13" height="13" fill="${color}" stroke="#999" stroke-width="0.6"/>` +
-      `<text x="${itemX + 19}" y="97" font-size="13" fill="#333">${grade}  ${count}</text>`;
+  // Keep the counts as one compact, left-aligned line, rather than spacing five
+  // items across the entire chart width as though each labelled a segment.
+  let legendX = left;
+  const legend = counts.map(({ grade, count, color }) => {
+    const position = legendX;
+    legendX += 13 + 6 + (grade.length + String(count).length + 2) * 7.5 + 13;
+    return `<rect x="${position.toFixed(2)}" y="${barY + barH + 14}" width="11" height="11" fill="${color}" stroke="#999" stroke-width="0.6"/>` +
+      `<text x="${(position + 17).toFixed(2)}" y="${barY + barH + 24}" font-size="13" fill="#333">${grade} ${count}</text>`;
   }).join("");
+  let pins = "";
+  if (showPins) {
+    const positions = new Map();
+    for (const { grade } of counts) {
+      const bandPoints = points.filter(({ mark }) => gradeForMark(mark) === grade)
+        .sort((a, b) => a.mark - b.mark || String(a.student.id).localeCompare(String(b.student.id)));
+      const slot = slots.get(grade);
+      bandPoints.forEach(({ student, mark }, i) => {
+        // Stagger overlapping/nearby results into lanes while retaining a
+        // connecting stem to that student's position in the category bar.
+        const lane = i % lanes;
+        const anchor = slot.start + slot.width * (i + 0.5) / bandPoints.length;
+        const offset = [0, 5, -5, 3, -3][lane % 5];
+        const px = Math.max(left + 7, Math.min(W - right - 7, anchor + offset));
+        const py = 19 + lane * 18;
+        const selected = student.id === selectedStudentId;
+        const text = escapeHtml(`${student.name || student.studentId || "Student"}, overall ${formatMark(mark)} (${grade}). Select student.`);
+        const id = escapeHtml(student.id);
+        const line = `<line class="stacked-pin-line${selected ? " is-selected" : ""}" x1="${anchor.toFixed(2)}" y1="${barY}" x2="${px.toFixed(2)}" y2="${(py + 7).toFixed(2)}" stroke="#777" stroke-width="1" opacity="0.65"/>`;
+        const pin = `<circle class="student-chart-point stacked-student-pin${selected ? " is-selected" : ""}" cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="${selected ? 7 : 6}" fill="${selected ? "#111" : "#fff"}" stroke="${selected ? "#fff" : "#222"}" stroke-width="2" data-student-id="${id}" role="button" tabindex="0" aria-label="${text}"><title>${text}</title></circle>`;
+        positions.set(student.id, line + pin);
+      });
+    }
+    pins = Array.from(positions.values()).join("");
+  }
   const label = counts.map(({ grade, count }) => `${grade} ${count}`).join(", ");
-  return `<svg class="stacked-grade-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grade distribution for ${marks.length} completed results: ${label}">` +
-    `<rect x="${left}" y="${barY}" width="${width}" height="${barH}" fill="#eee" stroke="#aaa"/>${segments}${legend}</svg>`;
+  return `<svg class="stacked-grade-chart${showPins ? " has-student-pins" : ""}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="${showPins ? "group" : "img"}" aria-label="Grade distribution for ${marks.length} completed results: ${label}">` +
+    `<rect x="${left}" y="${barY}" width="${width}" height="${barH}" fill="#eee" stroke="#aaa"/>${segments}${pins}${legend}</svg>`;
+}
+
+function stackedCompetencyCounts(assessment) {
+  const active = state.students.filter((student) => !isWithdrawn(student, assessment));
+  const complete = active.filter((student) => isComplete(student, assessment));
+  const sy = complete.filter((student) => competencyResult(student, assessment).grade === "SY").length;
+  return { active: active.length, complete: complete.length, sy, uf: complete.length - sy, pending: active.length - complete.length };
+}
+function stackedCompetencyBar(assessment, printable = false) {
+  const { active, sy, uf, pending } = stackedCompetencyCounts(assessment);
+  const segments = [["sy", sy], ["uf", uf], ["pending", pending]]
+    .filter(([, count]) => count > 0).map(([kind, count]) =>
+      `<span class="${printable ? "print-competency-chart-" : "competency-chart-"}${kind}" style="${printable ? `width:${(count / active * 100).toFixed(4)}%` : `flex:${count}`}"></span>`).join("");
+  const legend = `<div class="stacked-competency-legend">SY ${sy} · UF ${uf} · In progress ${pending}</div>`;
+  return `<div class="${printable ? "print-competency-chart" : "competency-chart"} stacked-competency-chart" role="img" aria-label="${escapeHtml(`SY ${sy}, UF ${uf}, in progress ${pending}`)}">${segments}</div>${legend}`;
+}
+function stackedAssessmentSection(assessment) {
+  const active = state.students.filter((student) => !isWithdrawn(student, assessment));
+  const completed = active.filter((student) => isComplete(student, assessment));
+  const title = escapeHtml(assessment.name || "Untitled assessment");
+  const heading = `<h3>${title}</h3>`;
+  if (isCompetency(assessment)) {
+    const { sy, uf, pending } = stackedCompetencyCounts(assessment);
+    const metrics = `${completed.length} / ${active.length} complete · SY ${sy} · UF ${uf} · In progress ${pending}`;
+    return `<section class="stacked-analysis-group"><div class="stacked-analysis-heading">${heading}<p>${escapeHtml(metrics)}</p></div>${stackedCompetencyBar(assessment)}</section>`;
+  }
+  const marks = completed.map((student) => finalAssessmentMark(student, assessment));
+  const summary = marks.length ? statsOf(marks) : null;
+  const metrics = summary
+    ? `${marks.length} / ${active.length} graded · Mean ${formatMark(summary.mean)} · Median ${formatMark(summary.median)} · SD ${formatMark(summary.sd)}`
+    : `0 / ${active.length} graded`;
+  return `<section class="stacked-analysis-group"><div class="stacked-analysis-heading">${heading}<p>${escapeHtml(metrics)}</p></div>${marks.length ? stackedGradeChartSVG(marks) : '<p class="stacked-analysis-empty">No completed marks yet.</p>'}</section>`;
+}
+function stackedAnalyticsHtml(marks, candidates, isOverall) {
+  if (!isOverall) return stackedGradeChartSVG(marks);
+  const points = candidates.map((student) => ({ student, mark: overallStudent(student).mark }));
+  const overall = `<section class="stacked-analysis-group stacked-analysis-overall"><div class="stacked-analysis-heading"><h3>Combined course grade</h3><p>${marks.length} completed results${marks.length ? " · Select a student pin to open their marking record" : ""}</p></div>${marks.length ? stackedGradeChartSVG(marks, { points, selectedStudentId: state.selectedStudentId }) : '<p class="stacked-analysis-empty">No complete course results yet.</p>'}</section>`;
+  return `<div class="stacked-analysis-list">${overall}${state.assignments.map(stackedAssessmentSection).join("")}</div>`;
 }
 
 function renderCompetencyAnalytics(assessment) {
@@ -1474,18 +1549,21 @@ function renderCompetencyAnalytics(assessment) {
     .map(([label, value]) => `<div class="stat"><strong>${value}</strong><span>${label}</span></div>`).join("");
   const heading = `${name}: ${sy} satisfactory, ${us} unsatisfactory/review, ${pending} incomplete.`;
   analyticsNote.textContent = `${heading} Competency outcomes are reported separately from numerical course marks.`;
-  analyticsChart.innerHTML = `<div class="competency-chart" role="img" aria-label="${escapeHtml(heading)}"><span class="competency-chart-sy" style="flex:${sy}"></span><span class="competency-chart-us" style="flex:${us}"></span><span class="competency-chart-pending" style="flex:${pending}"></span></div>`;
+  const overallBar = `<div class="competency-chart" role="img" aria-label="${escapeHtml(heading)}"><span class="competency-chart-sy" style="flex:${sy}"></span><span class="competency-chart-us" style="flex:${us}"></span><span class="competency-chart-pending" style="flex:${pending}"></span></div>`;
+  analyticsChart.innerHTML = overall
+    ? `<div class="stacked-analysis-list"><section class="stacked-analysis-group stacked-analysis-overall"><div class="stacked-analysis-heading"><h3>Combined course outcome</h3><p>${sy} SY · ${us} not satisfactory / review · ${pending} in progress</p></div>${overallBar}</section>${state.assignments.map(stackedAssessmentSection).join("")}</div>`
+    : overallBar;
   gradeCounts.innerHTML = `<span class="grade-count grade-sy">SY ${sy}</span><span class="grade-count grade-uf">UF / review ${us}</span><span class="grade-count">Incomplete ${pending}</span>`;
   // Competency is always categorical and already uses a stacked outcome bar.
   distributionBtn.disabled = true;
   curveBtn.disabled = true;
-  stackedBtn.disabled = true;
+  stackedBtn.disabled = !overall;
   for (const button of [distributionBtn, curveBtn, stackedBtn]) {
     const selected = button === stackedBtn;
     button.classList.toggle("is-current", selected);
     button.setAttribute("aria-pressed", String(selected));
   }
-  gradeCounts.hidden = false;
+  gradeCounts.hidden = overall;
   const active = state.students.filter((st) => !isWithdrawn(st, currentAssignment())).length;
   const complete = completedStudents().length;
   document.getElementById("gradedCount").textContent = String(complete);
@@ -1543,12 +1621,12 @@ function renderAnalytics() {
         `<span class="grade-count grade-${g.toLowerCase()}"><strong>${g}</strong> ${marks.filter((m) => gradeForMark(m) === g).length}</span>`,
     )
     .join("");
-  if (!n) {
+  if (!n && !(isOverall && analyticsView === "stacked")) {
     analyticsChart.innerHTML = '<div class="empty-state">Complete a student rubric to see the mark distribution.</div>';
     return;
   }
   analyticsChart.innerHTML = analyticsView === "stacked"
-    ? stackedGradeChartSVG(marks)
+    ? stackedAnalyticsHtml(marks, candidates, isOverall)
     : distributionChartSVG(marks, {
         showCurve: analyticsView === "curve",
         students: isOverall ? [] : candidates,
@@ -1560,6 +1638,7 @@ function renderAnalytics() {
     const waived = state.students.filter((s) => !hasWithdrawn(s) && courseOutcome(s).hurdles.some((h) => !!h.waiver)).length;
     analyticsNote.textContent += ` ${flagged} students have unmet hurdles; ${waived} have recorded hurdle waivers. Numerical results exclude competency points.`;
   }
+  if (analyticsView === "stacked" && isOverall) analyticsNote.textContent += " Each assessment below uses its own completed records and grading system.";
   if (!isOverall && analyticsView !== "stacked") analyticsNote.textContent += " Select a student dot to open their assessment.";
 }
 distributionBtn.addEventListener("click", () => {
@@ -1577,7 +1656,7 @@ stackedBtn.addEventListener("click", () => {
 document.querySelector("#analyticsScope").addEventListener("change", renderAnalytics);
 function selectChartStudent(target) {
   const id = target?.closest?.(".student-chart-point")?.dataset.studentId;
-  if (!id || analyticsScope() === "overall" || !state.students.some((student) => student.id === id)) return;
+  if (!id || (analyticsScope() === "overall" && analyticsView !== "stacked") || !state.students.some((student) => student.id === id)) return;
   state.selectedStudentId = id;
   saveState();
   renderStudents();
@@ -2412,6 +2491,8 @@ document.getElementById("lateExtensionDeadline").addEventListener("change", (eve
 });
 // Append the requested scope's chart at the end of the register, independently
 // of the on-screen analytics selection. Incomplete students are excluded.
+// Print each course/assessment stack as its own atomic figure, so the existing
+// measured paginator can keep its heading, metrics, chart, and caption together.
 function printableMarkDistribution(assessment, allAssessments) {
   const completed = state.students.filter((student) => (allAssessments ? overallStudent(student).ready : isComplete(student, assessment)));
   const marks = completed.map((student) => (allAssessments ? overallStudent(student).mark : finalAssessmentMark(student, assessment)));
@@ -2432,13 +2513,50 @@ function printableMarkDistribution(assessment, allAssessments) {
   const missing = '<p class="print-chart-empty">No completed results to plot.</p>';
   const figures = [];
   if (printPrefs.chart !== "stacked") figures.push(`<figure class="print-chart-section"><figcaption><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></figcaption>${distributionSvg || missing}<p class="print-chart-caption">${note}</p></figure>`);
-  if (["stacked", "both"].includes(printPrefs.chart)) figures.push(`<figure class="print-chart-section print-stacked-grade-section"><figcaption><h2>${escapeHtml(allAssessments ? "Overall class grade proportions" : `${assessment.name || "Assessment"} — grade proportions`)}</h2><p>${escapeHtml(description)}</p></figcaption>${stackedSvg || missing}<p class="print-chart-caption">Each segment shows the share of completed numerical results in that grade band (FL, PS, CR, DN or HD). Incomplete and withdrawn records are excluded.</p></figure>`);
+  if (["stacked", "both"].includes(printPrefs.chart)) {
+    figures.push(`<figure class="print-chart-section print-stacked-grade-section"><figcaption><h2>${escapeHtml(allAssessments ? "Combined course grade proportions" : `${assessment.name || "Assessment"} — grade proportions`)}</h2><p>${escapeHtml(description)}</p></figcaption>${stackedSvg || missing}<p class="print-chart-caption">Segments show the share of completed numerical results in each FL–HD grade band. Incomplete and withdrawn records are excluded.</p></figure>`);
+    if (allAssessments) {
+      for (const item of state.assignments) {
+        const active = state.students.filter((student) => !isWithdrawn(student, item));
+        const completedForItem = active.filter((student) => isComplete(student, item));
+        const title = escapeHtml(item.name || "Untitled assessment");
+        if (isCompetency(item)) {
+          const counts = stackedCompetencyCounts(item);
+          const metrics = `${counts.complete} / ${counts.active} complete · SY ${counts.sy} · UF ${counts.uf} · In progress ${counts.pending}`;
+          figures.push(`<figure class="print-chart-section print-stacked-grade-section print-stacked-competency-section"><figcaption><h2>${title} — competency proportions</h2><p>${escapeHtml(metrics)}</p></figcaption>${stackedCompetencyBar(item, true)}<p class="print-chart-caption">Competency outcomes are categorical, not numerical course marks.</p></figure>`);
+        } else {
+          const itemMarks = completedForItem.map((student) => finalAssessmentMark(student, item));
+          const stats = itemMarks.length ? statsOf(itemMarks) : null;
+          const metrics = stats
+            ? `${itemMarks.length} / ${active.length} graded · Mean ${formatMark(stats.mean)} · Median ${formatMark(stats.median)} · SD ${formatMark(stats.sd)}`
+            : `0 / ${active.length} graded`;
+          figures.push(`<figure class="print-chart-section print-stacked-grade-section"><figcaption><h2>${title} — grade proportions</h2><p>${escapeHtml(metrics)}</p></figcaption>${itemMarks.length ? stackedGradeChartSVG(itemMarks) : missing}<p class="print-chart-caption">Assessment grades use their own FL–HD results before course weighting.</p></figure>`);
+        }
+      }
+    }
+  }
   return figures.join("");
 }
 
-
 // The same competency counts that drive on-screen analytics are rendered in print,
 // not forced through the numerical (10-bin/normal-curve) distribution chart.
+// SY/FL courses have no WAM mark; display their categorical combined outcome
+// before the assessment-level competency figures in the overall print report.
+function printableOverallCompetencyDistribution() {
+  const students = state.students.filter((student) => !hasWithdrawn(student));
+  const results = students.map((student) => courseOutcome(student));
+  const sy = results.filter((result) => result.ready && result.grade === "SY").length;
+  const unsatisfactory = results.filter((result) => result.ready && result.grade !== "SY").length;
+  const pending = students.length - sy - unsatisfactory;
+  const size = students.length;
+  const segments = [["sy", sy], ["uf", unsatisfactory], ["pending", pending]]
+    .filter(([, count]) => count > 0).map(([kind, count]) =>
+      `<span class="print-competency-chart-${kind}" style="width:${(count / size * 100).toFixed(4)}%"></span>`).join("");
+  const summary = `${sy} SY · ${unsatisfactory} not satisfactory / review · ${pending} in progress`;
+  const bar = size ? `<div class="print-competency-chart" role="img" aria-label="${escapeHtml(summary)}">${segments}</div>`
+    : '<p class="print-chart-empty">No active students to plot.</p>';
+  return `<figure class="print-chart-section print-competency-chart-section"><figcaption><h2>Combined course outcome proportions</h2><p>${escapeHtml(summary)}</p></figcaption>${bar}<p class="print-chart-caption">SY/FL course outcomes are categorical and excluded from numerical WAM calculations.</p></figure>`;
+}
 function printableCompetencyDistribution(assessment) {
   const active = state.students.filter((student) => !isWithdrawn(student, assessment));
   const complete = active.filter((student) => isComplete(student, assessment));
@@ -2534,13 +2652,18 @@ function renderFrameworkPrint(scope) {
   const footnote = `<p class="print-footnote">Competency selections are shown as SY/UF and are not numerical course marks. In these rubrics UF denotes an unsatisfactory selection; an official UF course grade requires a separate course outcome decision. In hybrid courses, credit-bearing competency tasks award their configured course contribution for SY and zero otherwise. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual resolutions preserve original rubric evidence. Numerical late penalties apply to numerically graded assessments only. Numerical course totals are rounded to the nearest whole mark (0.5 rounds up); assessment marks and weighted contributions retain their precision. All results are indicative; verify against Moodle and approved course rules.</p>`;
   const numericReport = framework() !== "sy" && (all || !isCompetency(assessment));
   const chart = numericReport ? printableMarkDistribution(assessment, all) : "";
-  const competencyCharts = (all ? assessments.filter(isCompetency) : isCompetency(assessment) ? [assessment] : [])
-    .map((item) => printableCompetencyDistribution(item)).join("");
+  // Combined stacked print charts now include each competency assessment in
+  // assessment order. Do not duplicate those figures in the legacy footer.
+  const competencyAssessments = all
+    ? (["stacked", "both"].includes(printPrefs.chart) && numericReport ? [] : assessments.filter(isCompetency))
+    : isCompetency(assessment) ? [assessment] : [];
+  const competencyCharts = (all && framework() === "sy" ? printableOverallCompetencyDistribution() : "") +
+    competencyAssessments.map((item) => printableCompetencyDistribution(item)).join("");
   const competencyCount = state.students.filter((st) => !hasWithdrawn(st)).map((st) => all ? courseOutcome(st).grade : competencyResult(st, assessment).grade);
   const syCount = competencyCount.filter((grade) => grade === "SY").length;
   const compNotMetCount = competencyCount.filter((v) => ["UF", "US", "FL", "Hurdle not met"].includes(v)).length;
   const compPendingCount = competencyCount.filter((v) => v === null || v === "—" || v === "In progress").length;
-  const compFooter = numericReport ? "" : `<div class="print-competency-summary"><h2>Competency outcomes</h2><p>SY ${syCount} · UF or hurdle review ${compNotMetCount} · Pending ${compPendingCount}</p></div>`;
+  const compFooter = numericReport || all ? "" : `<div class="print-competency-summary"><h2>Competency outcomes</h2><p>SY ${syCount} · UF or hurdle review ${compNotMetCount} · Pending ${compPendingCount}</p></div>`;
   el.innerHTML = `${heading}${warning}${indicatorKeyHtml(true)}${table}${footnote}${chart}${competencyCharts}${compFooter}`;
 }
 

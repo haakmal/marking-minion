@@ -5981,3 +5981,30 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     print-color-adjust: exact;
   }
 }
+
+/* v1.9.13 — stacked course + assessment sequence and selectable overall pins.
+   The user's existing styles remain unchanged; only these refinements are appended. */
+@media screen {
+  .analytics-chart:has(.stacked-analysis-list) { min-height: 0; margin-top: 10px; }
+  .stacked-analysis-list { display: grid; gap: 18px; }
+  .stacked-analysis-group { min-width: 0; border-top: 1px solid var(--line); padding-top: 10px; }
+  .stacked-analysis-group:first-child { border-top: 0; padding-top: 0; }
+  .stacked-analysis-heading { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; row-gap: 3px; margin: 0 0 6px; }
+  .stacked-analysis-heading h3 { margin: 0; font-size: var(--ui-text, 0.875rem); font-weight: 700; line-height: 1.3; }
+  .stacked-analysis-heading p { margin: 0; font-size: var(--ui-label-text, 0.73rem); line-height: 1.4; color: var(--muted); }
+  .stacked-analysis-group .stacked-grade-chart { display: block; width: 100%; height: auto; min-height: 0; }
+  .stacked-analysis-group .stacked-competency-chart { margin-top: 9px; height: 28px; }
+  .stacked-analysis-empty { margin: 8px 0; font-size: var(--ui-text-small); color: var(--muted); }
+  .stacked-competency-legend { font-size: var(--ui-label-text); color: #444; margin-top: 6px; }
+  .stacked-pin-line { stroke: #555; stroke-width: 1; opacity: .58; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .stacked-pin-line.is-selected { stroke: #111; stroke-width: 1.8; opacity: 1; }
+  .analytics-chart .stacked-student-pin { fill: #fff; stroke: #222; stroke-width: 1.8; vector-effect: non-scaling-stroke; cursor: pointer; }
+  .analytics-chart .stacked-student-pin:hover,
+  .analytics-chart .stacked-student-pin:focus,
+  .analytics-chart .stacked-student-pin.is-selected { fill: #111; stroke: #fff; stroke-width: 2.5; outline: none; }
+}
+@media print {
+  .print-stacked-grade-section .stacked-competency-legend { font-size: 8pt; margin-top: 2mm; }
+  .print-stacked-grade-section figcaption p { font-size: 8pt; margin-bottom: 2mm; }
+  .print-stacked-grade-section .print-chart-caption { font-size: 8pt; margin-top: 2mm; }
+}
