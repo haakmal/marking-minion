@@ -5935,3 +5935,49 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .print-measure-stage .print-register-table.print-assessment-table.print-framework-table .print-hurdle-heading,
   .print-measure-stage .print-register-table.print-assessment-table.print-framework-table .print-hurdle-cell { width: 11%; }
 }
+
+/* v1.9.12 — Grade proportions and numerical chart print selection.
+   The supplied 1.9.11 stylesheet and user colour refinements above are unchanged. */
+@media screen {
+  .grade-counts[hidden] { display: none !important; }
+  .analytics-chart:has(.stacked-grade-chart) {
+    min-height: 0;
+    margin-top: 8px;
+  }
+  .analytics-chart .stacked-grade-chart {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+  }
+  .print-options-menu .print-option-chart {
+    display: grid;
+    gap: 6px;
+    border-top: 1px solid #d4d4d4;
+    padding-top: 10px;
+  }
+  .print-options-menu .print-option-chart > span {
+    font-size: inherit;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #111;
+    margin: 0;
+  }
+  .print-options-menu #printChartStyle {
+    width: 100%;
+    font-size: inherit;
+  }
+}
+/* Print-page measurement must match the real output. The report paginator
+   already treats each figure, including its caption, as an atomic segment. */
+.print-sheet-tail .print-stacked-grade-section { margin-top: 7mm; }
+.print-sheet-tail .print-stacked-grade-section svg { max-height: 40mm; }
+@media print {
+  .cohort-print .print-stacked-grade-section svg {
+    width: 100%;
+    height: auto;
+    max-height: 40mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

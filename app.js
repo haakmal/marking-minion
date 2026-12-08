@@ -422,7 +422,11 @@ function overallStudent(student) {
   const contributing = state.assignments.filter((a) => !isCompetency(a) || (framework() === "hybrid" && a.competencyCredit));
   const ready = numericAssessments.length && contributing.every((a) => isComplete(student, a));
   const total = contributing.reduce((n, a) => n + ((Number(a.weight) || 0) * (isCompetency(a) ? (competencyResult(student, a).met ? 100 : 0) : finalAssessmentMark(student, a))) / 100, 0);
-  return { ready: !!ready && Math.abs(totalAssessmentWeight() - 100) < 0.000001, mark: Math.round(total * 100) / 100 };
+  // Overall *course* results are reported as whole marks: .5 rounds up.
+  // Assessment-level marks, their penalties and weighted contributions retain
+  // their existing precision; this rounding occurs only after the full sum.
+  const roundedTotal = Math.round(Math.round(total * 1e8) / 1e8);
+  return { ready: !!ready && Math.abs(totalAssessmentWeight() - 100) < 0.000001, mark: roundedTotal };
 }
 function totalAssessmentWeight() {
   return state.assignments.filter((a) => !isCompetency(a) || (framework() === "hybrid" && a.competencyCredit)).reduce((n, a) => n + (Number(a.weight) || 0), 0);
@@ -1330,6 +1334,7 @@ const analyticsNote = document.querySelector("#analyticsNote");
 const gradeCounts = document.querySelector("#gradeCounts");
 const distributionBtn = document.querySelector("#distributionBtn");
 const curveBtn = document.querySelector("#curveBtn");
+const stackedBtn = document.querySelector("#stackedBtn");
 const baseRender = render;
 render = function () {
   baseRender();
@@ -1419,6 +1424,41 @@ function distributionChartSVG(marks, { showCurve = false, students = [], assessm
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Student mark distribution from 0 to 100${showCurve && sd > 0 ? ", with a fitted normal reference curve" : ""}">${grid}${bars}${curve}${labels}<line x1="${L}" x2="${W - R}" y1="${T + chartH}" y2="${T + chartH}" stroke="#111"/>${markers}</svg>`;
 }
 
+// An alternative categorical view of the same completed numerical marks.
+// A single source of counts is shared by screen and printed stacked graphs.
+const NUMERIC_GRADE_BANDS = ["FL", "PS", "CR", "DN", "HD"];
+function gradeDistribution(marks) {
+  return NUMERIC_GRADE_BANDS.map((grade) => ({
+    grade,
+    count: marks.filter((mark) => gradeForMark(mark) === grade).length,
+    color: gradeColor(grade),
+  }));
+}
+function stackedGradeChartSVG(marks) {
+  if (!marks.length) return "";
+  const W = 800, H = 126, left = 16, right = 16, barY = 17, barH = 46;
+  const width = W - left - right;
+  const counts = gradeDistribution(marks);
+  let x = left;
+  const segments = counts.map(({ grade, count, color }) => {
+    if (!count) return "";
+    const w = width * count / marks.length;
+    const label = `${grade}: ${count} of ${marks.length} (${(count / marks.length * 100).toFixed(1)}%)`;
+    const content = `<rect x="${x.toFixed(3)}" y="${barY}" width="${w.toFixed(3)}" height="${barH}" fill="${color}"><title>${label}</title></rect>` +
+      (w >= 45 ? `<text x="${(x + w / 2).toFixed(3)}" y="${barY + barH / 2 + 5}" text-anchor="middle" font-size="15" fill="#111" font-weight="700">${grade}</text>` : "");
+    x += w;
+    return content;
+  }).join("");
+  const legend = counts.map(({ grade, count, color }, i) => {
+    const itemX = left + i * width / 5;
+    return `<rect x="${itemX}" y="86" width="13" height="13" fill="${color}" stroke="#999" stroke-width="0.6"/>` +
+      `<text x="${itemX + 19}" y="97" font-size="13" fill="#333">${grade}  ${count}</text>`;
+  }).join("");
+  const label = counts.map(({ grade, count }) => `${grade} ${count}`).join(", ");
+  return `<svg class="stacked-grade-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grade distribution for ${marks.length} completed results: ${label}">` +
+    `<rect x="${left}" y="${barY}" width="${width}" height="${barH}" fill="#eee" stroke="#aaa"/>${segments}${legend}</svg>`;
+}
+
 function renderCompetencyAnalytics(assessment) {
   const overall = assessment === null;
   const records = state.students.filter((st) => overall ? !hasWithdrawn(st) : !isWithdrawn(st, assessment));
@@ -1436,10 +1476,16 @@ function renderCompetencyAnalytics(assessment) {
   analyticsNote.textContent = `${heading} Competency outcomes are reported separately from numerical course marks.`;
   analyticsChart.innerHTML = `<div class="competency-chart" role="img" aria-label="${escapeHtml(heading)}"><span class="competency-chart-sy" style="flex:${sy}"></span><span class="competency-chart-us" style="flex:${us}"></span><span class="competency-chart-pending" style="flex:${pending}"></span></div>`;
   gradeCounts.innerHTML = `<span class="grade-count grade-sy">SY ${sy}</span><span class="grade-count grade-uf">UF / review ${us}</span><span class="grade-count">Incomplete ${pending}</span>`;
+  // Competency is always categorical and already uses a stacked outcome bar.
   distributionBtn.disabled = true;
   curveBtn.disabled = true;
-  distributionBtn.setAttribute("aria-pressed", "false");
-  curveBtn.setAttribute("aria-pressed", "false");
+  stackedBtn.disabled = true;
+  for (const button of [distributionBtn, curveBtn, stackedBtn]) {
+    const selected = button === stackedBtn;
+    button.classList.toggle("is-current", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  gradeCounts.hidden = false;
   const active = state.students.filter((st) => !isWithdrawn(st, currentAssignment())).length;
   const complete = completedStudents().length;
   document.getElementById("gradedCount").textContent = String(complete);
@@ -1450,7 +1496,7 @@ function renderCompetencyAnalytics(assessment) {
 
 function renderAnalytics() {
   const a = currentAssignment();
-  distributionBtn.disabled = false; curveBtn.disabled = false;
+  distributionBtn.disabled = false; curveBtn.disabled = false; stackedBtn.disabled = false;
   const overallScope = analyticsScope() === "overall";
   if ((!overallScope && isCompetency(a)) || (overallScope && framework() === "sy")) {
     renderCompetencyAnalytics(overallScope ? null : a);
@@ -1478,13 +1524,16 @@ function renderAnalytics() {
   ]
     .map(([label, value]) => `<div class="stat"><strong>${value}</strong><span>${label}</span></div>`)
     .join("");
-  distributionBtn.classList.toggle("is-current", analyticsView === "distribution");
-  curveBtn.classList.toggle("is-current", analyticsView === "curve");
-  distributionBtn.setAttribute("aria-pressed", String(analyticsView === "distribution"));
-  curveBtn.setAttribute("aria-pressed", String(analyticsView === "curve"));
+  for (const [view, button] of [["distribution", distributionBtn], ["curve", curveBtn], ["stacked", stackedBtn]]) {
+    const selected = analyticsView === view;
+    button.classList.toggle("is-current", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  gradeCounts.hidden = analyticsView === "stacked";
   analyticsNote.textContent = n
-    ? `Based on ${n} ${isOverall ? "fully graded class" : "graded"} ${n === 1 ? "student" : "students"}. ${active - n} incomplete ${active - n === 1 ? "record is" : "records are"} excluded. ${analyticsView === "curve" ? "The curve is a normal-distribution reference fitted to this cohort, not a grading target." : "Bars show observed marks in 10-point intervals."}`
+    ? `Based on ${n} ${isOverall ? "fully graded class" : "graded"} ${n === 1 ? "student" : "students"}. ${active - n} incomplete ${active - n === 1 ? "record is" : "records are"} excluded. ${analyticsView === "curve" ? "The curve is a normal-distribution reference fitted to this cohort, not a grading target." : analyticsView === "stacked" ? "The stacked bar shows the proportion of completed marks in each FL–HD grade band." : "Bars show observed marks in 10-point intervals."}`
     : "No final marks yet. Complete every rubric criterion or enter a manual final assessment mark.";
+  if (isOverall) analyticsNote.textContent += " Overall course marks are rounded to whole marks (0.5 rounds up).";
   if (active !== state.students.length)
     analyticsNote.textContent += ` ${state.students.length - active} withdrawn ${state.students.length - active === 1 ? "record is" : "records are"} excluded.`;
   const grades = ["FL", "PS", "CR", "DN", "HD"];
@@ -1498,18 +1547,20 @@ function renderAnalytics() {
     analyticsChart.innerHTML = '<div class="empty-state">Complete a student rubric to see the mark distribution.</div>';
     return;
   }
-  analyticsChart.innerHTML = distributionChartSVG(marks, {
-    showCurve: analyticsView === "curve",
-    students: isOverall ? [] : candidates,
-    assessment: a,
-    selectedStudentId: state.selectedStudentId,
-  });
+  analyticsChart.innerHTML = analyticsView === "stacked"
+    ? stackedGradeChartSVG(marks)
+    : distributionChartSVG(marks, {
+        showCurve: analyticsView === "curve",
+        students: isOverall ? [] : candidates,
+        assessment: a,
+        selectedStudentId: state.selectedStudentId,
+      });
   if (isOverall && framework() === "hybrid") {
     const flagged = state.students.filter((s) => !hasWithdrawn(s) && courseOutcome(s).unmet.length).length;
     const waived = state.students.filter((s) => !hasWithdrawn(s) && courseOutcome(s).hurdles.some((h) => !!h.waiver)).length;
     analyticsNote.textContent += ` ${flagged} students have unmet hurdles; ${waived} have recorded hurdle waivers. Numerical results exclude competency points.`;
   }
-  if (!isOverall) analyticsNote.textContent += " Select a student dot to open their assessment.";
+  if (!isOverall && analyticsView !== "stacked") analyticsNote.textContent += " Select a student dot to open their assessment.";
 }
 distributionBtn.addEventListener("click", () => {
   analyticsView = "distribution";
@@ -1517,6 +1568,10 @@ distributionBtn.addEventListener("click", () => {
 });
 curveBtn.addEventListener("click", () => {
   analyticsView = "curve";
+  renderAnalytics();
+});
+stackedBtn.addEventListener("click", () => {
+  analyticsView = "stacked";
   renderAnalytics();
 });
 document.querySelector("#analyticsScope").addEventListener("change", renderAnalytics);
@@ -2372,8 +2427,13 @@ function printableMarkDistribution(assessment, allAssessments) {
     summary && summary.sd > 0
       ? "Bars show observed marks in 10-point intervals. The dark curve is a fitted normal reference, not a grading target."
       : "Bars show observed marks in 10-point intervals. A fitted normal curve requires variation in completed marks.";
-  const svg = marks.length ? distributionChartSVG(marks, { showCurve: true }) : "";
-  return `<figure class="print-chart-section"><figcaption><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></figcaption>${svg || '<p class="print-chart-empty">No completed results to plot.</p>'}<p class="print-chart-caption">${note}</p></figure>`;
+  const distributionSvg = marks.length ? distributionChartSVG(marks, { showCurve: true }) : "";
+  const stackedSvg = marks.length ? stackedGradeChartSVG(marks) : "";
+  const missing = '<p class="print-chart-empty">No completed results to plot.</p>';
+  const figures = [];
+  if (printPrefs.chart !== "stacked") figures.push(`<figure class="print-chart-section"><figcaption><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></figcaption>${distributionSvg || missing}<p class="print-chart-caption">${note}</p></figure>`);
+  if (["stacked", "both"].includes(printPrefs.chart)) figures.push(`<figure class="print-chart-section print-stacked-grade-section"><figcaption><h2>${escapeHtml(allAssessments ? "Overall class grade proportions" : `${assessment.name || "Assessment"} — grade proportions`)}</h2><p>${escapeHtml(description)}</p></figcaption>${stackedSvg || missing}<p class="print-chart-caption">Each segment shows the share of completed numerical results in that grade band (FL, PS, CR, DN or HD). Incomplete and withdrawn records are excluded.</p></figure>`);
+  return figures.join("");
 }
 
 
@@ -2471,7 +2531,7 @@ function renderFrameworkPrint(scope) {
     }).join("");
     table = `<table class="print-register-table print-assessment-table print-framework-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}${isCompetency(assessment) ? "" : "<th>Mark /100</th>"}<th>Outcome</th><th class="print-hurdle-heading">Hurdle</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
-  const footnote = `<p class="print-footnote">Competency selections are shown as SY/UF and are not numerical course marks. In these rubrics UF denotes an unsatisfactory selection; an official UF course grade requires a separate course outcome decision. In hybrid courses, credit-bearing competency tasks award their configured course contribution for SY and zero otherwise. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual resolutions preserve original rubric evidence. Numerical late penalties apply to numerically graded assessments only. All results are indicative; verify against Moodle and approved course rules.</p>`;
+  const footnote = `<p class="print-footnote">Competency selections are shown as SY/UF and are not numerical course marks. In these rubrics UF denotes an unsatisfactory selection; an official UF course grade requires a separate course outcome decision. In hybrid courses, credit-bearing competency tasks award their configured course contribution for SY and zero otherwise. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual resolutions preserve original rubric evidence. Numerical late penalties apply to numerically graded assessments only. Numerical course totals are rounded to the nearest whole mark (0.5 rounds up); assessment marks and weighted contributions retain their precision. All results are indicative; verify against Moodle and approved course rules.</p>`;
   const numericReport = framework() !== "sy" && (all || !isCompetency(assessment));
   const chart = numericReport ? printableMarkDistribution(assessment, all) : "";
   const competencyCharts = (all ? assessments.filter(isCompetency) : isCompetency(assessment) ? [assessment] : [])
@@ -2568,7 +2628,7 @@ function renderBaseCohortPrint() {
         return `<tr>${studentCells(st)}${assessmentCells}<td class="print-overall-cell"><strong>${overall}</strong>${combinedPenalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(combinedPenalty))}</small>` : ""}</td>${gradeCell(grade)}</tr>${studentNoteRow(st, assessments, assessments.length + 4)}`;
       })
       .join("");
-    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5 percentage points of the maximum possible assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. No hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
+    el.innerHTML = `<div class="print-register-heading">${heading}<p>Assessment weights: ${formatMark(totalAssessmentWeight())}/100%</p></div>${printKey}<table class="print-register-table print-summary-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessments.map((a) => `<th>${escapeHtml(a.name)}<small>${formatMark(a.weight)}% of overall${a.type === "group" ? " · Group" : ""}</small></th>`).join("")}<th>Overall score</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Each assessment cell shows the mark out of 100, its weighting, weighted contribution (where graded), and submission timing if recorded. Overall scores require all assessments to be graded and their weights to total 100%. Reported course totals are rounded to the nearest whole mark (0.5 rounds up); assessment marks and weighted contributions retain their precision. Withdrawn students retain earlier marks but have no overall result and are excluded from analytics. Group membership appears beneath names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5 percentage points of the maximum possible assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. No hurdles are calculated.</p>${printableMarkDistribution(assessment, true)}`;
   } else {
     const criteria = assessment.criteria;
     const rows = state.students
@@ -3000,7 +3060,7 @@ copyRubricGradesButton.addEventListener("click", async () => {
 const PRINT_OPTIONS_KEY = "markingMinion.printPreferences.v1";
 const PRINT_PAGE_HEIGHT_MM = 182; // A4 landscape, 12 mm margins; 4 mm safety allowance.
 const PRINT_PAGE_WIDTH_MM = 273;
-const printPrefs = { notes: false, history: false, placement: "page" };
+const printPrefs = { notes: false, history: false, placement: "page", chart: "distribution" };
 function savePrintPrefs() {
   try { localStorage.setItem(PRINT_OPTIONS_KEY, JSON.stringify(printPrefs)); } catch (_) { /* optional */ }
 }
@@ -3011,11 +3071,13 @@ function loadPrintPrefs() {
       printPrefs.notes = loaded.notes === true;
       printPrefs.history = loaded.history === true;
       printPrefs.placement = loaded.placement === "end" ? "end" : "page";
+      printPrefs.chart = ["distribution", "stacked", "both"].includes(loaded.chart) ? loaded.chart : "distribution";
     }
   } catch (_) { /* keep conservative defaults */ }
   document.getElementById("printIncludeNotes").checked = printPrefs.notes;
   document.getElementById("printIncludeHistory").checked = printPrefs.history;
   document.getElementById("printAnnotationMode").value = printPrefs.placement;
+  document.getElementById("printChartStyle").value = printPrefs.chart;
   updatePrintOptionsHint();
 }
 function updatePrintOptionsHint(message = "") {
@@ -3030,6 +3092,7 @@ for (const [id, key, prop] of [
   ["printIncludeNotes", "notes", "checked"],
   ["printIncludeHistory", "history", "checked"],
   ["printAnnotationMode", "placement", "value"],
+  ["printChartStyle", "chart", "value"],
 ]) {
   document.getElementById(id).addEventListener("change", (event) => {
     printPrefs[key] = event.target[prop];

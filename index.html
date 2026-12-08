@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.9.11">v1.9.11</span>
+          <span class="version-label" aria-label="Version 1.9.12">v1.9.12</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -43,6 +43,13 @@
                 <select id="printAnnotationMode" aria-label="Where to print selected annotations">
                   <option value="page">Same-page footnotes (experimental)</option>
                   <option value="end">Endnotes (reliable fallback)</option>
+                </select>
+              </label>
+              <label class="print-option-chart" for="printChartStyle"><span>Numerical grade chart</span>
+                <select id="printChartStyle" aria-label="Chart style for printed numerical results">
+                  <option value="distribution">Distribution + curve</option>
+                  <option value="stacked">Stacked grades</option>
+                  <option value="both">Both charts</option>
                 </select>
               </label>
               <small id="printOptionsStatus">Notes and history are excluded by default.</small>
@@ -505,6 +512,7 @@
                 <div class="chart-mode-switch" role="group" aria-label="Chart display">
                   <button class="is-current" id="distributionBtn" type="button" aria-pressed="true">Distribution</button>
                   <button id="curveBtn" type="button" aria-pressed="false">Curve</button>
+                  <button id="stackedBtn" type="button" aria-pressed="false">Stacked</button>
                 </div>
               </div>
             </div>
