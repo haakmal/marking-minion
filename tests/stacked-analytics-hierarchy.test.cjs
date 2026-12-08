@@ -79,14 +79,26 @@ test('incomplete overall cohorts still show assessment distributions',()=>{
 test('overall chart pins are staggered and remain attached to grade-band slots',()=>{
   const points=students.map(student=>({student,mark:overall[student.id]}));
   const svg=context.stackedGradeChartSVG(points.map(p=>p.mark),{points,selectedStudentId:'s2'});
-  assert.equal((svg.match(/class="stacked-pin-line/g)||[]).length,5);
+  assert.doesNotMatch(svg, /stacked-pin-line|<line[^>]*x1=/, 'no marker stems');
   assert.equal((svg.match(/class="student-chart-point stacked-student-pin/g)||[]).length,5);
   assert.match(svg,/stacked-student-pin is-selected/);
   assert.match(svg,/role="button" tabindex="0" aria-label="Priya Shah, overall 60 \(PS\)\. Select student\."/);
   const markers=[...svg.matchAll(/class="student-chart-point stacked-student-pin[^" ]*(?: is-selected)?" cx="([\d.]+)" cy="([\d.]+)"/g)];
   assert.equal(markers.length,5);
-  assert.ok(new Set(markers.map(match=>match[2])).size>1,'multiple vertical lanes for close marks');
+  assert.ok(markers.every(match => Number(match[2]) < Number(svg.match(/<rect x="16" y="([\d.]+)"/)[1])), 'pin heads rest on top of the bar');
   assert.equal(context.stackedGradeChartSVG(points.map(p=>p.mark)).includes('data-student-id'),false,'print charts omit pins');
+});
+
+
+test('markers remain visually close to the stack without stems even for dense cohorts',()=>{
+  const dense=Array.from({length:140},(_,i)=>({student:{id:`dense-${i}`,name:`Student ${i}`},mark:60+(i%16)}));
+  const svg=context.stackedGradeChartSVG(dense.map(p=>p.mark),{points:dense});
+  const barY=Number(svg.match(/<rect x="16" y="([\d.]+)"/)[1]);
+  const markers=[...svg.matchAll(/class="student-chart-point stacked-student-pin" cx="([\d.]+)" cy="([\d.]+)"/g)];
+  assert.equal(markers.length,140);
+  assert.ok(markers.every(m=>barY-Number(m[2])<=36 && barY-Number(m[2])>=0),'each marker remains near stack');
+  assert.ok(new Set(markers.map(m=>m[2])).size>=2,'dense cohort staggered vertically');
+  assert.doesNotMatch(svg,/stacked-pin-line/);
 });
 
 test('legend grade counts remain close together instead of spaced across full width',()=>{
@@ -146,4 +158,13 @@ test('base stylesheet is retained and the patch is restricted to additive chart 
   assert.ok(patchStart>0);
   const preserved=css.slice(0,patchStart).replace(/\n$/, '');
   assert.equal(crypto.createHash('sha256').update(preserved).digest('hex'), '60250953dbdfd7c614c4206ef3cde36d8726e3828851a9249a118f46239b3bee');
+});
+
+
+test('version 1.9.14 only appends to CSS and leaves earlier colours untouched',()=>{
+  const old=fs.readFileSync(path.join(root,'../mm-v1913-work/style.css'),'utf8');
+  assert.ok(css.startsWith(old));
+  assert.match(css,/v1\.9\.14/);
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.match(html, /aria-label="Version 1\.9\.14">v1\.9\.14/);
 });

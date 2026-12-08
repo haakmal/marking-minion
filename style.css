@@ -6008,3 +6008,16 @@ button.danger:not(#resetBtn):not(:disabled):hover,
   .print-stacked-grade-section figcaption p { font-size: 8pt; margin-bottom: 2mm; }
   .print-stacked-grade-section .print-chart-caption { font-size: 8pt; margin-top: 2mm; }
 }
+
+/* v1.9.14 — Marker heads rest on the stack rather than floating on stems.
+   Preserve the entire prior stylesheet, including user colour refinements. */
+@media screen {
+  .analytics-chart .stacked-grade-chart .stacked-student-pin {
+    vector-effect: non-scaling-stroke;
+    cursor: pointer;
+  }
+  .analytics-chart .stacked-grade-chart .stacked-student-pin:focus-visible {
+    stroke: #111;
+    stroke-width: 2.5;
+  }
+}

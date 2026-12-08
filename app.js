@@ -1440,8 +1440,12 @@ function gradeDistribution(marks) {
 function stackedGradeChartSVG(marks, { points = [], selectedStudentId = null } = {}) {
   if (!marks.length) return "";
   const showPins = points.length > 0;
-  const lanes = showPins ? Math.min(10, Math.max(4, Math.ceil(points.length / 38))) : 0;
-  const W = 800, left = 16, right = 16, barY = showPins ? 18 + lanes * 18 : 10, barH = 37;
+  // A compact marker strip sits directly on the top edge of the bar.
+  // Add one extra near-bar row only for denser cohorts so adjacent circles
+  // remain individually selectable without the long leader lines.
+  const markerRows = showPins ? Math.min(4, Math.max(1, Math.ceil(points.length / 55))) : 0;
+  const W = 800, left = 16, right = 16;
+  const barY = showPins ? 15 + (markerRows - 1) * 11 : 10, barH = 37;
   const H = barY + barH + 37;
   const width = W - left - right;
   const counts = gradeDistribution(marks);
@@ -1474,19 +1478,18 @@ function stackedGradeChartSVG(marks, { points = [], selectedStudentId = null } =
         .sort((a, b) => a.mark - b.mark || String(a.student.id).localeCompare(String(b.student.id)));
       const slot = slots.get(grade);
       bandPoints.forEach(({ student, mark }, i) => {
-        // Stagger overlapping/nearby results into lanes while retaining a
-        // connecting stem to that student's position in the category bar.
-        const lane = i % lanes;
+        // Distribute individual markers over categorical slots. With a
+        // typical class they rest directly on the top edge of the stack;
+        // dense cohorts use a few tightly spaced rows, without stems.
+        const lane = i % markerRows;
         const anchor = slot.start + slot.width * (i + 0.5) / bandPoints.length;
-        const offset = [0, 5, -5, 3, -3][lane % 5];
-        const px = Math.max(left + 7, Math.min(W - right - 7, anchor + offset));
-        const py = 19 + lane * 18;
+        const px = Math.max(left + 7, Math.min(W - right - 7, anchor));
+        const py = barY - 3 - lane * 11;
         const selected = student.id === selectedStudentId;
         const text = escapeHtml(`${student.name || student.studentId || "Student"}, overall ${formatMark(mark)} (${grade}). Select student.`);
         const id = escapeHtml(student.id);
-        const line = `<line class="stacked-pin-line${selected ? " is-selected" : ""}" x1="${anchor.toFixed(2)}" y1="${barY}" x2="${px.toFixed(2)}" y2="${(py + 7).toFixed(2)}" stroke="#777" stroke-width="1" opacity="0.65"/>`;
-        const pin = `<circle class="student-chart-point stacked-student-pin${selected ? " is-selected" : ""}" cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="${selected ? 7 : 6}" fill="${selected ? "#111" : "#fff"}" stroke="${selected ? "#fff" : "#222"}" stroke-width="2" data-student-id="${id}" role="button" tabindex="0" aria-label="${text}"><title>${text}</title></circle>`;
-        positions.set(student.id, line + pin);
+        const marker = `<circle class="student-chart-point stacked-student-pin${selected ? " is-selected" : ""}" cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="${selected ? 7 : 6}" fill="${selected ? "#111" : "#fff"}" stroke="${selected ? "#fff" : "#222"}" stroke-width="2" data-student-id="${id}" role="button" tabindex="0" aria-label="${text}"><title>${text}</title></circle>`;
+        positions.set(student.id, marker);
       });
     }
     pins = Array.from(positions.values()).join("");
@@ -1530,7 +1533,7 @@ function stackedAssessmentSection(assessment) {
 function stackedAnalyticsHtml(marks, candidates, isOverall) {
   if (!isOverall) return stackedGradeChartSVG(marks);
   const points = candidates.map((student) => ({ student, mark: overallStudent(student).mark }));
-  const overall = `<section class="stacked-analysis-group stacked-analysis-overall"><div class="stacked-analysis-heading"><h3>Combined course grade</h3><p>${marks.length} completed results${marks.length ? " · Select a student pin to open their marking record" : ""}</p></div>${marks.length ? stackedGradeChartSVG(marks, { points, selectedStudentId: state.selectedStudentId }) : '<p class="stacked-analysis-empty">No complete course results yet.</p>'}</section>`;
+  const overall = `<section class="stacked-analysis-group stacked-analysis-overall"><div class="stacked-analysis-heading"><h3>Combined course grade</h3><p>${marks.length} completed results${marks.length ? " · Select a student circle to open their marking record" : ""}</p></div>${marks.length ? stackedGradeChartSVG(marks, { points, selectedStudentId: state.selectedStudentId }) : '<p class="stacked-analysis-empty">No complete course results yet.</p>'}</section>`;
   return `<div class="stacked-analysis-list">${overall}${state.assignments.map(stackedAssessmentSection).join("")}</div>`;
 }
 

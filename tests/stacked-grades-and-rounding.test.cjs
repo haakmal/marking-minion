@@ -101,7 +101,7 @@ test('new controls and version label are present; grade counts hidden only in st
   assert.match(html,/id="stackedBtn"/);
   assert.match(html,/id="printChartStyle"/);
   assert.match(html,/value="both">Both charts/);
-  assert.match(html,/v1\.9\.13/);
+  assert.match(html,/v1\.9\.14/);
   assert.match(app,/gradeCounts\.hidden = analyticsView === "stacked"/);
   assert.match(css,/\.grade-counts\[hidden\] \{ display: none !important; \}/);
 });
