@@ -1014,7 +1014,8 @@ function renderMarking() {
     document.getElementById("lateExtensionReceived").checked = false;
     document.getElementById("lateExtensionReceived").disabled = true;
     document.getElementById("lateExtensionDeadline").value = "";
-    document.getElementById("lateExtensionField").hidden = true;
+    document.getElementById("lateDeadlineDisplay").hidden = false;
+    document.getElementById("lateExtensionDeadline").hidden = true;
     document.getElementById("lateResult").textContent = "—";
     renderStudentNote(null, assignment);
     document.getElementById("courseOutcomePanel").hidden = true;
@@ -1309,7 +1310,8 @@ els.resetBtn.addEventListener("click", () => {
   document.getElementById("lateExtensionReceived").checked = false;
   document.getElementById("lateExtensionReceived").disabled = true;
   document.getElementById("lateExtensionDeadline").value = "";
-  document.getElementById("lateExtensionField").hidden = true;
+  document.getElementById("lateDeadlineDisplay").hidden = false;
+  document.getElementById("lateExtensionDeadline").hidden = true;
   document.getElementById("lateResult").textContent = "—";
   document.getElementById("rosterImportStatus").textContent = "";
   document.getElementById("analyticsScope").value = "current";
@@ -2215,6 +2217,23 @@ function extensionPrintDetail(student, assignment) {
     : "deadline pending";
   return `<small class="print-extension-detail">Extension · ${escapeHtml(label)}</small>`;
 }
+// Assessment-only register: keep all submission details below the student name
+// rather than forcing long extension dates into narrow Grade/Hurdle columns.
+// Class summaries deliberately continue using their existing per-assessment cells.
+function assessmentPrintTimingUnderName(student, assessment) {
+  const submitted = effectiveSubmission(student, assessment);
+  const submittedHtml = submitted && validLocalDateTime(submitted)
+    ? `<small class="print-student-submission">Submitted ${escapeHtml(new Date(submitted).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" }))}</small>`
+    : "";
+  const timing = latenessText(student, assessment);
+  const timingHtml = timing !== "—"
+    ? `<small class="print-late${timing.startsWith("Late ") ? " print-late-status" : ""}">${escapeHtml(timing)}${isCompetency(assessment) && timing.startsWith("Late ") ? " · no numerical penalty" : ""}</small>`
+    : "";
+  const extensionHtml = extensionPrintDetail(student, assessment);
+  return submittedHtml || timingHtml || extensionHtml
+    ? `<div class="print-student-timing">${submittedHtml}${timingHtml}${extensionHtml}</div>`
+    : "";
+}
 // Shared group timing takes precedence over legacy per-student timestamps.
 // For existing sessions without a group timestamp, prefer the first recorded
 // member time in roster order, so each member displays the same result.
@@ -2266,7 +2285,11 @@ function renderLateness(student, assignment) {
   const extended = hasExtension(student, assignment);
   document.getElementById("lateExtensionReceived").checked = extended;
   document.getElementById("lateExtensionReceived").disabled = withdrawn;
-  document.getElementById("lateExtensionField").hidden = !extended;
+  // Swap the static assessment deadline with the selected student's approved
+  // deadline input, without moving the surrounding labels or altering the
+  // original assessment-wide date.
+  document.getElementById("lateDeadlineDisplay").hidden = extended;
+  document.getElementById("lateExtensionDeadline").hidden = !extended;
   document.getElementById("lateExtensionDeadline").value = extended ? effectiveDeadline(student, assignment) : "";
   document.getElementById("lateExtensionDeadline").disabled = withdrawn;
   const info = latePenaltyInfo(student, assignment);
@@ -2385,12 +2408,13 @@ function renderFrameworkPrint(scope) {
   const heading = `<div class="print-register-heading"><h1>${all ? "Class course outcome summary" : "Assessment marking register"}</h1><p>${escapeHtml(state.className || "Unnamed class")} · ${escapeHtml(state.classPeriod || "")} ${escapeHtml(String(state.classYear))} · ${state.students.length} students · Printed ${escapeHtml(timestamp)}</p><p>Course framework: ${framework() === "sy" ? "SY/FL competency with hurdles" : framework() === "hybrid" ? "Traditional grading with competency hurdles" : "Traditional grading with hurdles"}</p>${PRINT_ADVISORY}</div>`;
   const issues = frameworkIssues();
   const warning = issues.length ? `<p class="print-configuration-warning"><strong>Configuration not final:</strong> ${escapeHtml(issues.join(" "))}</p>` : "";
-  const nameCells = (st, relevant) => {
+  const nameCells = (st, relevant, assessmentSpecific = false) => {
     const groups = relevant.filter((v) => v.type === "group" && studentGroup(st, v));
     const members = [...new Set(groups.flatMap((a) => studentGroup(st, a).memberIds.filter((id) => id !== st.id)
       .map((id) => state.students.find((v) => v.id === id)?.name || "")).filter(Boolean))];
     const badges = `${st.elp ? elpIndicator() : ""}${groups.some((a) => individuallyMarked(st, a)) ? individualIndicator() : ""}`;
-    return `<td class="print-name-cell"><span class="print-name-line">${escapeHtml(st.name || "Unnamed student")} ${badges}</span>${members.length ? `<small class="print-group-note">Grouped with ${escapeHtml(members.join(", "))}</small>` : ""}</td><td>${escapeHtml(st.studentId || "—")}</td>`;
+    const timingUnderName = assessmentSpecific ? assessmentPrintTimingUnderName(st, relevant[0]) : "";
+    return `<td class="print-name-cell"><span class="print-name-line">${escapeHtml(st.name || "Unnamed student")} ${badges}</span>${members.length ? `<small class="print-group-note">Grouped with ${escapeHtml(members.join(", "))}</small>` : ""}${timingUnderName}</td><td>${escapeHtml(st.studentId || "—")}</td>`;
   };
   const gradeLabel = (grade) => grade === "—" ? "—" : `<span class="${grade === "SY" ? "print-competency-sy" : grade === "UF" || grade === "US" || grade === "Hurdle not met" ? "print-competency-us" : ""}">${escapeHtml(grade)}</span>`;
   const assessmentCell = (st, a) => {
@@ -2443,9 +2467,9 @@ function renderFrameworkPrint(scope) {
       const overall = !completed ? "—" : (isCompetency(assessment) ? "" : markedValueHtml(finalAssessmentMark(st, assessment), hasOverride(st, assessment), latePenaltyInfo(st, assessment)));
       const hurdle = hurdleResults(st).find((h) => h.assessment.id === assessment.id);
       const hlabel = hurdle ? (hurdle.waiver ? "Waived" : !hurdle.ready ? "Pending" : hurdle.actual ? "Met" : "Not met") : "Not a hurdle";
-      return `<tr>${nameCells(st, [assessment])}${bands}${isCompetency(assessment) ? "" : `<td class="print-overall-cell">${overall}</td>`}<td class="print-grade-cell">${gradeLabel(outcome)}</td><td class="print-hurdle-cell">${hlabel}${latenessText(st, assessment) !== "—" ? `<small>${escapeHtml(latenessText(st, assessment))}${isCompetency(assessment) ? " · no numeric penalty" : ""}</small>` : ""}${extensionPrintDetail(st, assessment)}</td></tr>${printHistory(st, assessment.criteria.length + (isCompetency(assessment) ? 4 : 5))}`;
+      return `<tr>${nameCells(st, [assessment], true)}${bands}${isCompetency(assessment) ? "" : `<td class="print-overall-cell">${overall}</td>`}<td class="print-grade-cell">${gradeLabel(outcome)}</td><td class="print-hurdle-cell">${hlabel}</td></tr>${printHistory(st, assessment.criteria.length + (isCompetency(assessment) ? 4 : 5))}`;
     }).join("");
-    table = `<table class="print-register-table print-assessment-table print-framework-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}${isCompetency(assessment) ? "" : "<th>Mark /100</th>"}<th>Outcome</th><th class="print-hurdle-heading">Hurdle / timing</th></tr></thead><tbody>${rows}</tbody></table>`;
+    table = `<table class="print-register-table print-assessment-table print-framework-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${assessment.criteria.map((crit, i) => `<th>C${i+1}: ${escapeHtml(crit.title)}<small>${formatMark(crit.weight)}%</small></th>`).join("")}${isCompetency(assessment) ? "" : "<th>Mark /100</th>"}<th>Outcome</th><th class="print-hurdle-heading">Hurdle</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   const footnote = `<p class="print-footnote">Competency selections are shown as SY/UF and are not numerical course marks. In these rubrics UF denotes an unsatisfactory selection; an official UF course grade requires a separate course outcome decision. In hybrid courses, credit-bearing competency tasks award their configured course contribution for SY and zero otherwise. SY/FL course outcomes are non-numerical. Hurdle failures are flagged for review, not automatically assigned UF. Manual resolutions preserve original rubric evidence. Numerical late penalties apply to numerically graded assessments only. All results are indicative; verify against Moodle and approved course rules.</p>`;
   const numericReport = framework() !== "sy" && (all || !isCompetency(assessment));
@@ -2489,7 +2513,8 @@ function renderBaseCohortPrint() {
     const note = otherNames.length ? `<small class="print-group-note">Grouped with ${escapeHtml(otherNames.join(", "))}</small>` : "";
     const indicators = `${individually ? individualIndicator() : ""}${st.elp === true ? elpIndicator() : ""}`;
     const withdrawalNote = withdrawn ? '<small class="print-withdrawn-note">Student withdrew from course</small>' : "";
-    return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${withdrawalNote}${note}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
+    const timingUnderName = printedAssessment ? assessmentPrintTimingUnderName(st, printedAssessment) : "";
+    return `<td class="print-name-cell"><span class="print-name-line"><span class="print-name-text">${escapeHtml(st.name || "—")}</span>${indicators}</span>${withdrawalNote}${note}${timingUnderName}</td><td class="print-id-cell">${escapeHtml(st.studentId || "—")}</td>`;
   };
   // Keep the duration while replacing the word "Late" with the shared LT marker.
   const printTiming = (timing, student = null, assessment = null) => {
@@ -2565,8 +2590,7 @@ function renderBaseCohortPrint() {
           .join("");
         const mark = ready ? markedValueHtml(score, hasOverride(st, assessment), penalty) : "—";
         const grade = ready ? gradeForMark(score) : "—";
-        const timing = latenessText(st, assessment);
-        return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}</td>${gradeCell(grade, timing === "—" ? "" : timing, st, assessment)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
+        return `<tr>${studentCells(st, assessment)}${criterionCells}<td class="print-overall-cell"><strong>${mark}</strong>${penalty?.applied ? `<small class="print-penalty-detail">${escapeHtml(penaltyDescription(penalty))}</small>` : ""}</td>${gradeCell(grade)}</tr>${studentNoteRow(st, [assessment], criteria.length + 4)}`;
       })
       .join("");
     el.innerHTML = `<div class="print-register-heading">${heading}<p>${escapeHtml(assessment.name)}${assessment.type === "group" ? " · Group assessment" : ""} · Assessment weighting ${formatMark(assessment.weight)}% of class total · ${state.students.filter((st) => isComplete(st, assessment)).length} graded</p></div>${printKey}<table class="print-register-table print-assessment-table"><thead><tr><th class="print-name-heading">Name</th><th class="print-id-heading">ID</th>${criteria.map((c, i) => `<th>C${i + 1}: ${escapeHtml(c.title)}<small>${formatMark(c.weight)}% of assessment</small></th>`).join("")}<th>Mark /100</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table><p class="print-footnote">Criteria show the selected Moodle band and its weighted mark. Manual overrides retain the original rubric selections for reference. Group membership appears beneath student names. For Equitable Learning Plan arrangements, refer to authorised university records. Late deductions are indicative: 5 percentage points of the maximum possible assessment mark per commenced 24-hour band after 30 minutes, up to 25% at 120 hours; more than 120 hours receives zero. Verify Moodle and any approved extensions. Withdrawn records are retained but excluded from assessment statistics. Midpoints: 0, FL 30, PS 60, CR 70, DN 80, HD 90, Perfect 100.</p>${printableMarkDistribution(assessment, false)}`;

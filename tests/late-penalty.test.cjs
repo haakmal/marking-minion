@@ -120,8 +120,8 @@ test('submission timing displays grace status without duplicate grace text', () 
   const elements = {
     lateDeadline: { value: '' },
     lateExtensionReceived: { checked: false, disabled: false },
-    lateExtensionField: { hidden: true },
-    lateExtensionDeadline: { value: '', disabled: false },
+    lateDeadlineDisplay: { hidden: false },
+    lateExtensionDeadline: { value: '', disabled: false, hidden: true },
     lateSubmitted: { value: '', disabled: false },
     lateResult: { textContent: '', classList: { toggle() {} } },
     lateHint: { textContent: '' },

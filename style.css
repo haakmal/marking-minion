@@ -5867,3 +5867,71 @@ button.danger:not(#resetBtn):not(:disabled):hover,
     overflow-wrap: anywhere;
   }
 }
+
+/* v1.9.11 — A single, aligned Submission timing deadline field. */
+@media screen {
+  .late-fields .late-deadline-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .late-fields .late-deadline-field > span {
+    /* Share exactly the Student submission label treatment. */
+    font-size: var(--ui-label-text, 0.73rem);
+  }
+  .late-deadline-field .late-deadline-value {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--ui-control-height, 36px);
+    padding: 6px var(--ui-padding-x, 10px);
+    border: 1px solid var(--line);
+    background: #f5f5f5;
+    color: var(--ink);
+    font-size: var(--ui-text, 0.875rem);
+    font-weight: 500;
+    line-height: 1.25;
+    box-sizing: border-box;
+  }
+  .late-deadline-field .late-deadline-value[hidden],
+  .late-deadline-field #lateExtensionDeadline[hidden] { display: none !important; }
+  .late-deadline-field #lateExtensionDeadline { width: 100%; min-width: 0; }
+  /* One quiet checkbox below the date/time inputs; no extra date field row. */
+  .late-extension-row { margin-top: 8px; }
+}
+
+/* Assessment-specific print: the name cell owns submission and extension data.
+   Class-summary presentation remains unchanged. The same rules apply to the
+   off-screen pagination measurement stage and the actual printed page. */
+.print-assessment-table .print-student-timing {
+  display: block;
+  min-width: 0;
+  margin-top: 3px;
+  line-height: 1.22;
+  font-weight: 400;
+}
+.print-assessment-table .print-student-timing small {
+  display: block;
+  margin-top: 2px;
+  font-size: 6.7pt;
+  line-height: 1.22;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.print-assessment-table .print-student-timing .print-late-status {
+  color: #9c2525;
+}
+@media print {
+  .print-register-table.print-assessment-table.print-framework-table .print-name-heading,
+  .print-register-table.print-assessment-table.print-framework-table .print-name-cell { width: 20%; }
+  .print-register-table.print-assessment-table.print-framework-table .print-hurdle-heading,
+  .print-register-table.print-assessment-table.print-framework-table .print-hurdle-cell { width: 11%; }
+}
+@media screen {
+  .print-measure-stage .print-register-table.print-assessment-table.print-framework-table .print-name-heading,
+  .print-measure-stage .print-register-table.print-assessment-table.print-framework-table .print-name-cell { width: 20%; }
+  .print-measure-stage .print-register-table.print-assessment-table.print-framework-table .print-hurdle-heading,
+  .print-measure-stage .print-register-table.print-assessment-table.print-framework-table .print-hurdle-cell { width: 11%; }
+}

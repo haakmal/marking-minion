@@ -15,7 +15,7 @@
       <div class="app-header-brand">
         <div class="app-brand">
           <h1>Marking Minion</h1>
-          <span class="version-label" aria-label="Version 1.9.10">v1.9.10</span>
+          <span class="version-label" aria-label="Version 1.9.11">v1.9.11</span>
         </div>
       </div>
       <div class="marking-progress" id="markingProgress" role="status" aria-label="Marking progress" aria-live="polite">
@@ -472,7 +472,11 @@
                 <span id="lateResult" class="late-result" role="status" aria-live="polite">—</span>
               </div>
               <div class="late-fields">
-                <div class="late-deadline-reference"><span>Assessment deadline</span><strong id="lateDeadlineDisplay">Not set</strong></div>
+                <label class="late-deadline-field">
+                  <span>Assessment deadline</span>
+                  <strong id="lateDeadlineDisplay" class="late-deadline-value">Not set</strong>
+                  <input type="datetime-local" id="lateExtensionDeadline" aria-label="Extended assessment deadline for this student" hidden />
+                </label>
                 <label
                   ><span>Student submission</span
                   ><input type="datetime-local" id="lateSubmitted" aria-label="Student submission date and time"
@@ -482,10 +486,6 @@
                 <label class="late-extension-toggle" for="lateExtensionReceived">
                   <input type="checkbox" id="lateExtensionReceived" />
                   <span>Received extension</span>
-                </label>
-                <label class="late-extension-date" id="lateExtensionField" hidden>
-                  <span>New deadline</span>
-                  <input type="datetime-local" id="lateExtensionDeadline" aria-label="Student extension deadline" />
                 </label>
               </div>
               <p id="latePenaltyDetail" class="late-penalty-detail" hidden></p>
